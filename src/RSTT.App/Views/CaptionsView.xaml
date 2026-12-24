@@ -1,0 +1,107 @@
+<UserControl x:Class="RSTT.App.Views.CaptionsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:RSTT.App.Infrastructure">
+    <ScrollViewer Style="{StaticResource PageScroller}">
+        <Grid Margin="26,22,26,26">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Style="{StaticResource PageColumn}" />
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Command="{Binding PreviewOverlayCommand}" Content="{Binding PreviewOverlayText}" infra:Ui.Icon="&#xE7F0;" VerticalAlignment="Center"
+                            ToolTip="Shows an example, so you can place the captions where you want them" />
+                    <StackPanel>
+                        <TextBlock Text="Captions" Style="{StaticResource PageTitle}" />
+                        <TextBlock Text="Live text that floats above your other windows." Style="{StaticResource Body}" Margin="0,3,0,0" />
+                    </StackPanel>
+                </DockPanel>
+
+                <!-- Shows the current settings on a picture-like background -->
+                <Border CornerRadius="12" Margin="0,18,0,16" Height="190" ClipToBounds="True" BorderBrush="{StaticResource Outline}" BorderThickness="1">
+                    <Border.Background>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                            <GradientStop Offset="0" Color="#4B6B8F" />
+                            <GradientStop Offset="0.5" Color="#8A7FB0" />
+                            <GradientStop Offset="1" Color="#C98F86" />
+                        </LinearGradientBrush>
+                    </Border.Background>
+                    <Grid MaxWidth="780" VerticalAlignment="Center" Margin="20,0">
+                        <Border Background="#0B1120" CornerRadius="12" Opacity="{Binding CaptionOpacity}" />
+                        <TextBlock Margin="22,14,22,16" FontSize="{Binding CaptionFontSize}" LineHeight="{Binding CaptionLineHeight}" LineStackingStrategy="BlockLineHeight" TextWrapping="Wrap" MaxHeight="160">
+                            <Run Text="This is what your captions " /><Run Text="look like." Foreground="{StaticResource LiveText}" FontStyle="Italic" />
+                        </TextBlock>
+                    </Grid>
+                </Border>
+
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="16" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                        <TextBlock Text="Appearance" Style="{StaticResource SectionTitle}" Margin="0,0,0,16" />
+                        <HeaderedContentControl Style="{StaticResource SliderRow}" Header="Text size">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding CaptionFontSize, StringFormat={}{0:0} px}" Width="58" TextAlignment="Right" VerticalAlignment="Center" Foreground="{StaticResource SecondaryText}" Typography.NumeralAlignment="Tabular" />
+                                <Slider Minimum="18" Maximum="48" SmallChange="1" LargeChange="1" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding CaptionFontSize}" AutomationProperties.Name="Text size" />
+                            </DockPanel>
+                        </HeaderedContentControl>
+                        <Separator Style="{StaticResource RowLine}" Margin="0,11" />
+                        <HeaderedContentControl Style="{StaticResource SliderRow}" Header="Background">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding CaptionOpacity, StringFormat={}{0:P0}}" Width="58" TextAlignment="Right" VerticalAlignment="Center" Foreground="{StaticResource SecondaryText}" Typography.NumeralAlignment="Tabular" />
+                                <Slider Minimum="0.45" Maximum="1" SmallChange="0.05" LargeChange="0.05" TickFrequency="0.05" IsSnapToTickEnabled="True" Value="{Binding CaptionOpacity}" AutomationProperties.Name="Background" />
+                            </DockPanel>
+                        </HeaderedContentControl>
+                        <Separator Style="{StaticResource RowLine}" Margin="0,11" />
+                        <HeaderedContentControl Style="{StaticResource SliderRow}" Header="Line spacing">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding CaptionLineSpacing, StringFormat={}{0:0.0}}" Width="58" TextAlignment="Right" VerticalAlignment="Center" Foreground="{StaticResource SecondaryText}" Typography.NumeralAlignment="Tabular" />
+                                <Slider Minimum="1" Maximum="1.8" SmallChange="0.1" LargeChange="0.1" TickFrequency="0.1" IsSnapToTickEnabled="True" Value="{Binding CaptionLineSpacing}" AutomationProperties.Name="Line spacing" />
+                            </DockPanel>
+                        </HeaderedContentControl>
+                        <Separator Style="{StaticResource RowLine}" Margin="0,11" />
+                        <HeaderedContentControl Style="{StaticResource SliderRow}" Header="Sentences kept">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding CaptionMaximumLines, StringFormat={}{0:0}}" Width="58" TextAlignment="Right" VerticalAlignment="Center" Foreground="{StaticResource SecondaryText}" Typography.NumeralAlignment="Tabular" />
+                                <Slider Minimum="2" Maximum="8" SmallChange="1" LargeChange="1" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding CaptionMaximumLines}" AutomationProperties.Name="Sentences kept" />
+                            </DockPanel>
+                        </HeaderedContentControl>
+                        <Separator Style="{StaticResource RowLine}" Margin="0,11" />
+                        <HeaderedContentControl Style="{StaticResource SliderRow}" Header="Width">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding CaptionWidth, StringFormat={}{0:0} px}" Width="58" TextAlignment="Right" VerticalAlignment="Center" Foreground="{StaticResource SecondaryText}" Typography.NumeralAlignment="Tabular" />
+                                <Slider Minimum="520" Maximum="1400" SmallChange="20" LargeChange="20" TickFrequency="20" IsSnapToTickEnabled="True" Value="{Binding CaptionWidth}" AutomationProperties.Name="Width" />
+                            </DockPanel>
+                        </HeaderedContentControl>
+                        <Separator Style="{StaticResource RowLine}" Margin="0,11" />
+                        <HeaderedContentControl Style="{StaticResource SliderRow}" Header="Height">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding CaptionHeight, StringFormat={}{0:0} px}" Width="58" TextAlignment="Right" VerticalAlignment="Center" Foreground="{StaticResource SecondaryText}" Typography.NumeralAlignment="Tabular" />
+                                <Slider Minimum="120" Maximum="720" SmallChange="10" LargeChange="10" TickFrequency="10" IsSnapToTickEnabled="True" Value="{Binding CaptionHeight}" AutomationProperties.Name="Height" />
+                            </DockPanel>
+                        </HeaderedContentControl>
+                        </StackPanel>
+                    </Border>
+                    <Border Grid.Column="2" Style="{StaticResource Card}">
+                        <StackPanel>
+                        <TextBlock Text="Behavior" Style="{StaticResource SectionTitle}" Margin="0,0,0,16" />
+                        <CheckBox Style="{StaticResource Switch}" Content="Show captions" infra:Ui.Description="They appear while RSTT is listening." IsChecked="{Binding IsCaptionOverlayEnabled}" />
+                        <Separator Style="{StaticResource RowLine}" Margin="0,11" />
+                        <CheckBox Style="{StaticResource Switch}" Content="Stay on top" infra:Ui.Description="Keep captions above other windows." IsChecked="{Binding CaptionAlwaysOnTop}" />
+                        <Separator Style="{StaticResource RowLine}" Margin="0,11" />
+                        <CheckBox Style="{StaticResource Switch}" Content="Lock position and size" infra:Ui.Description="Turn this off to drag or resize the captions." IsChecked="{Binding CaptionPositionLocked}" />
+                        <Separator Style="{StaticResource RowLine}" Margin="0,11" />
+                        <CheckBox Style="{StaticResource Switch}" Content="Show the listening state" infra:Ui.Description="A small label in the corner of the captions." IsChecked="{Binding CaptionShowStatusIndicator}" />
+                        <Separator Style="{StaticResource RowLine}" Margin="0,11" />
+                        <CheckBox Style="{StaticResource Switch}" Content="Only show settled words" infra:Ui.Description="Words appear a moment later, but no longer change." IsChecked="{Binding CaptionShowStableTextOnly}" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </StackPanel>
+        </Grid>
+    </ScrollViewer>
+</UserControl>

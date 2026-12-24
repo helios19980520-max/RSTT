@@ -1,4 +1,5 @@
 using System.Windows;
+using RSTT.App.Infrastructure;
 using RSTT.App.Services;
 using RSTT.Core.Hotkeys;
 
@@ -16,6 +17,13 @@ public partial class ShortcutRecorderWindow : Window
         InitializeComponent();
         _hotkeys = hotkeys;
         _action = action;
+        ActionName.Text = action switch
+        {
+            RsttHotkey.ToggleListening => "Start or stop listening",
+            RsttHotkey.PasteRecognizedSentences => "Paste recognized text",
+            _ => "Show or hide captions",
+        };
+        SourceInitialized += (_, _) => WindowFrame.Apply(this);
         Loaded += (_, _) =>
         {
             _hotkeys.ShortcutRecorded += OnRecorded;
@@ -33,17 +41,24 @@ public partial class ShortcutRecorderWindow : Window
     private void OnRecorded(object? sender, string value)
     {
         if (value == "Escape") { Close(); return; }
-        DetectedShortcut.Text = value;
         ConfirmButton.IsEnabled = HotkeyGestureParser.TryParse(value, out var gesture, out var error);
         _candidate = ConfirmButton.IsEnabled ? gesture.ToString() : string.Empty;
+        DetectedKeys.ItemsSource = ShortcutKeys.Describe(ConfirmButton.IsEnabled ? _candidate : value);
+        WaitingText.Visibility = Visibility.Collapsed;
+        ShowError(error);
+    }
+
+    private void ShowError(string error)
+    {
         CaptureError.Text = error;
+        ReadyNote.Visibility = error.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void Confirm_Click(object sender, RoutedEventArgs e)
     {
         if (!_hotkeys.TryReplace(_action, _candidate, out var error))
         {
-            CaptureError.Text = error;
+            ShowError(error);
             return;
         }
         DialogResult = true;

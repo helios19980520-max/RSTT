@@ -8,10 +8,10 @@ RSTT uses an embedded, versioned ASR catalog. Catalog metadata is available offl
 - **Preview** — installable and usable, but not yet checked with the full speech set.
 - **Experimental** — descriptor/engine routing exists, but the row remains
   non-actionable until its pinned artifacts and production validation gates pass.
-- **Coming later** — roadmap metadata only. No download or activation command is exposed.
+- **Planned** — roadmap metadata only. No download or activation command is exposed.
 
 The current catalog has three Available sherpa-onnx models, three Preview models,
-three non-actionable Experimental records, and one Coming-later record. See
+three non-actionable Experimental records, and one Planned record. See
 [MODEL_MATRIX.md](MODEL_MATRIX.md).
 
 ## Recommended default
@@ -29,7 +29,7 @@ Parakeet remains an installed/available accuracy-oriented English alternative. N
 5. Exact length and SHA-256 are verified.
 6. A generated `model.json` manifest is written only after required files pass.
 7. The staging directory is promoted into the versioned installation directory.
-8. The model becomes available for **Use now** only after promotion succeeds.
+8. The model becomes available for **Use this model** only after promotion succeeds.
 
 Cancellation leaves valid partial data for resume. A failed validation never appears as Ready.
 
@@ -48,9 +48,9 @@ Hugging Face/Xet ETags are not treated as file SHA-256 values. Startup validatio
 
 ## Activation and deletion
 
-Selecting **Use now** stops active recognition first through the normal session
+Selecting **Use this model** stops active recognition first through the normal session
 lifecycle, resets stabilizer state, and loads the chosen verified model without
-changing the persisted default. **Set default** is a distinct action. If the user
+changing the persisted default. **Start with this model** in the card's **…** menu is a distinct action. If the user
 switches while listening, RSTT confirms, completes the stop/final-tail flush,
 warms the new model, and restarts only after successful load. The UI does not
 replace native resources underneath an active decode call.

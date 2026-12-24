@@ -131,6 +131,10 @@ public partial class CaptionOverlayWindow : Window
         object sender,
         ScrollChangedEventArgs eventArgs)
     {
+        // Softens a line that is scrolled halfway out of view.
+        CaptionScrollViewer.OpacityMask = CaptionScrollViewer.VerticalOffset > 1
+            ? (System.Windows.Media.Brush)FindResource("FadeTop")
+            : null;
         if (_programmaticScroll)
         {
             return;
@@ -159,16 +163,6 @@ public partial class CaptionOverlayWindow : Window
         FollowLatest();
     }
 
-    private void Window_MouseEnter(
-        object sender,
-        System.Windows.Input.MouseEventArgs eventArgs) =>
-        Toolbar.Opacity = 1;
-
-    private void Window_MouseLeave(
-        object sender,
-        System.Windows.Input.MouseEventArgs eventArgs) =>
-        Toolbar.Opacity = 0.18;
-
     private void Toolbar_MouseLeftButtonDown(
         object sender,
         MouseButtonEventArgs eventArgs)
@@ -186,8 +180,23 @@ public partial class CaptionOverlayWindow : Window
         }
     }
 
-    private void LockButton_Click(object sender, RoutedEventArgs eventArgs) =>
-        ApplyInteractionMode();
+    private void LockButton_Click(object sender, RoutedEventArgs eventArgs)
+    {
+        if (_viewModel is not null)
+        {
+            _viewModel.CaptionPositionLocked = !_viewModel.CaptionPositionLocked;
+        }
+    }
+
+    private void Settings_Click(object sender, RoutedEventArgs eventArgs)
+    {
+        if (_viewModel is not null)
+        {
+            _viewModel.Page = AppPage.Captions;
+        }
+
+        (System.Windows.Application.Current.MainWindow as MainWindow)?.ShowMainWindow();
+    }
 
     private void DecreaseFont_Click(object sender, RoutedEventArgs eventArgs)
     {

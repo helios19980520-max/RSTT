@@ -1,0 +1,62 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!--
+        The RSTT logo: speech runs into a bubble and becomes text at the cursor.
+        Assets/RSTT.png and RSTT.ico are drawn from these shapes.
+    -->
+    <Geometry x:Key="BrandWave">M 14,183 H 44 C 76,183 80,107 107,107 C 134,107 130,265 154,265 C 180,265 180,22 206,22 C 233,22 232,344 258,344 C 284,344 280,183 330,183 H 404</Geometry>
+    <Geometry x:Key="BrandBubble">M 324,140 V 132 C 324,110 338,97 360,97 H 508 C 530,97 543,110 543,132 V 233 C 543,255 530,268 508,268 H 430 L 368,322 V 268 H 360 C 338,268 324,255 324,233 V 226</Geometry>
+    <Geometry x:Key="BrandCursor">M 434,140 C 448,140 454,146 454,156 V 210 C 454,220 448,226 434,226 M 474,140 C 460,140 454,146 454,156 M 474,226 C 460,226 454,220 454,210</Geometry>
+
+    <LinearGradientBrush x:Key="BrandInk" MappingMode="Absolute" StartPoint="14,320" EndPoint="543,60">
+        <GradientStop Offset="0" Color="#7C4DFF" />
+        <GradientStop Offset="0.5" Color="#4C86F9" />
+        <GradientStop Offset="1" Color="#22D3EE" />
+    </LinearGradientBrush>
+
+    <DrawingImage x:Key="BrandMark">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Geometry="{StaticResource BrandWave}">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="{StaticResource BrandInk}" Thickness="26" StartLineCap="Round" EndLineCap="Round" LineJoin="Round" />
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <GeometryDrawing Geometry="{StaticResource BrandBubble}">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="{StaticResource BrandInk}" Thickness="26" StartLineCap="Round" EndLineCap="Round" LineJoin="Round" />
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <GeometryDrawing Geometry="{StaticResource BrandCursor}">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="{StaticResource BrandInk}" Thickness="15" StartLineCap="Round" EndLineCap="Round" LineJoin="Round" />
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+
+    <!-- The full logo turns to mud below about 28 pixels, so small sizes use this one. -->
+    <Geometry x:Key="BrandSmallBubble">M 8,2 H 24 C 28.4,2 31,4.6 31,9 V 18 C 31,22.4 28.4,25 24,25 H 16 L 8.5,31 V 25 H 8 C 3.6,25 1,22.4 1,18 V 9 C 1,4.6 3.6,2 8,2 Z</Geometry>
+    <Geometry x:Key="BrandSmallWave">M 6.5,14 H 8.5 C 10.8,14 10.6,8 12.6,8 C 14.9,8 14.6,20 16.8,20 C 19,20 18.7,10.5 21,10.5 C 22.8,10.5 22.4,14 24,14 H 25.5</Geometry>
+    <DrawingImage x:Key="BrandSmallMark">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Geometry="{StaticResource BrandSmallBubble}">
+                    <GeometryDrawing.Brush>
+                        <LinearGradientBrush StartPoint="1,0" EndPoint="0,1">
+                            <GradientStop Offset="0" Color="#10BFDC" />
+                            <GradientStop Offset="0.5" Color="#3B82F6" />
+                            <GradientStop Offset="1" Color="#6D4CF5" />
+                        </LinearGradientBrush>
+                    </GeometryDrawing.Brush>
+                </GeometryDrawing>
+                <GeometryDrawing Geometry="{StaticResource BrandSmallWave}">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="White" Thickness="2.9" StartLineCap="Round" EndLineCap="Round" LineJoin="Round" />
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+</ResourceDictionary>

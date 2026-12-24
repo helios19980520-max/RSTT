@@ -1,0 +1,19 @@
+<Window x:Class="RSTT.App.ConfirmationWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="RSTT" Width="440" SizeToContent="Height" ResizeMode="NoResize" ShowInTaskbar="False"
+        Icon="Assets/RSTT.ico" WindowStartupLocation="CenterOwner"
+        FontFamily="{StaticResource TextFont}" Background="{StaticResource ChromeBackground}">
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="56" ResizeBorderThickness="0" GlassFrameThickness="0,0,0,1" UseAeroCaptionButtons="False" />
+    </shell:WindowChrome.WindowChrome>
+    <StackPanel Margin="26,24,26,24">
+        <TextBlock x:Name="Heading" FontFamily="{StaticResource DisplayFont}" FontSize="19" FontWeight="SemiBold" TextWrapping="Wrap" />
+        <TextBlock x:Name="Message" Style="{StaticResource Body}" Margin="0,10,0,0" />
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,24,0,0">
+            <Button Content="Cancel" IsCancel="True" Style="{StaticResource SecondaryButton}" MinWidth="92" />
+            <Button x:Name="ConfirmButton" Click="Confirm_Click" Style="{StaticResource PrimaryButton}" MinWidth="92" Margin="10,0,0,0" />
+        </StackPanel>
+    </StackPanel>
+</Window>

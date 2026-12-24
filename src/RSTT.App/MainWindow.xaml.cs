@@ -1,8 +1,8 @@
 using System.ComponentModel;
 using System.Drawing;
 using System.Windows;
-using System.Windows.Input;
 using Microsoft.Extensions.Logging;
+using RSTT.App.Infrastructure;
 using RSTT.App.Services;
 using RSTT.App.ViewModels;
 using RSTT.Core.Abstractions;
@@ -28,6 +28,9 @@ public partial class MainWindow : Window, IDisposable
         _viewModel = viewModel;
         DataContext = viewModel;
         InitializeComponent();
+        Height = Math.Min(Height, Math.Max(MinHeight, SystemParameters.WorkArea.Height - 24));
+        SourceInitialized += (_, _) => WindowFrame.Apply(this);
+        SizeChanged += (_, _) => FitFrame();
         _overlay = new CaptionOverlayWindow { DataContext = viewModel };
         _overlay.ContentRendered += InitializeOverlayPosition;
         _hotkeys = new GlobalHotkeyManager(this, hotkeyLogger)
@@ -39,6 +42,7 @@ public partial class MainWindow : Window, IDisposable
         _hotkeys.RegistrationFailed += OnHotkeyRegistrationFailed;
         _trayIcon = CreateTrayIcon();
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        _viewModel.ShortcutChangeRequested += OnShortcutChangeRequested;
         Closing += OnClosing;
         Closed += OnClosed;
         SyncOverlay();
@@ -48,15 +52,15 @@ public partial class MainWindow : Window, IDisposable
     {
         var menu = new System.Windows.Forms.ContextMenuStrip
         {
-            BackColor = Color.FromArgb(16, 27, 43),
-            ForeColor = Color.FromArgb(242, 247, 250),
+            BackColor = RsttColorTable.Surface,
+            ForeColor = Color.FromArgb(248, 250, 252),
             ShowImageMargin = false,
             Renderer = new System.Windows.Forms.ToolStripProfessionalRenderer(new RsttColorTable()),
             Padding = new System.Windows.Forms.Padding(5),
         };
-        menu.Items.Add("Start / Stop listening", null, (_, _) => _viewModel.StartStopCommand.Execute(null));
-        menu.Items.Add("Paste Recognized Sentences", null, (_, _) => _viewModel.PasteRecognizedSentencesCommand.Execute(null));
-        menu.Items.Add("Toggle captions", null, (_, _) => _viewModel.ToggleCaptionOverlay());
+        menu.Items.Add("Start or stop listening", null, (_, _) => _viewModel.StartStopCommand.Execute(null));
+        menu.Items.Add("Paste recognized text", null, (_, _) => _viewModel.PasteRecognizedSentencesCommand.Execute(null));
+        menu.Items.Add("Show or hide captions", null, (_, _) => _viewModel.ToggleCaptionOverlay());
         menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
         menu.Items.Add("Open RSTT", null, (_, _) => ShowMainWindow());
         menu.Items.Add("Exit", null, (_, _) => ExitApplication());
@@ -68,7 +72,7 @@ public partial class MainWindow : Window, IDisposable
         var icon = new System.Windows.Forms.NotifyIcon
         {
             Icon = CreateBrandIcon(),
-            Text = "RSTT — Real-Time Speech-to-Text",
+            Text = "RSTT",
             Visible = true,
             ContextMenuStrip = menu,
         };
@@ -88,7 +92,7 @@ public partial class MainWindow : Window, IDisposable
 
         if (eventArgs.PropertyName == nameof(MainViewModel.StatusLabel))
         {
-            _trayIcon.Text = $"RSTT — {_viewModel.StatusLabel}";
+            _trayIcon.Text = $"RSTT: {_viewModel.StatusLabel}";
         }
 
         // Every property changes at once when settings are loaded or reset.
@@ -130,7 +134,7 @@ public partial class MainWindow : Window, IDisposable
         Dispose();
     }
 
-    private void ShowMainWindow()
+    internal void ShowMainWindow()
     {
         Show();
         WindowState = WindowState.Normal;
@@ -200,67 +204,65 @@ public partial class MainWindow : Window, IDisposable
 
         foreach (var hotkey in Enum.GetValues<RsttHotkey>())
         {
-            _configuredHotkeys.TryRegisterSaved(hotkey, out var error);
-            _viewModel.ShowHotkey(hotkey, error);
+            var isRegistered = _configuredHotkeys.TryRegisterSaved(hotkey, out var error);
+            _viewModel.ShowHotkey(hotkey, isRegistered, error);
         }
     }
 
-    private void RecordShortcut_Click(object sender, RoutedEventArgs e)
+    private void OnShortcutChangeRequested(object? sender, ShortcutChangeEventArgs eventArgs)
     {
-        var action = Enum.Parse<RsttHotkey>((string)((FrameworkElement)sender).Tag);
-        var recorder = new ShortcutRecorderWindow(_hotkeys, action) { Owner = this };
-        if (recorder.ShowDialog() == true)
-            TryApplyHotkey(action, _hotkeys.GetGesture(action));
-    }
+        var action = eventArgs.Action;
+        switch (eventArgs.Change)
+        {
+            case ShortcutChange.Record:
+                var recorder = new ShortcutRecorderWindow(_hotkeys, action) { Owner = this };
+                if (recorder.ShowDialog() == true)
+                {
+                    TryApplyHotkey(action, _hotkeys.GetGesture(action));
+                }
 
-    private void ResetShortcut_Click(object sender, RoutedEventArgs e)
-    {
-        var action = Enum.Parse<RsttHotkey>((string)((FrameworkElement)sender).Tag);
-        TryApplyHotkey(action, GlobalHotkeyManager.GetDefaultGesture(action));
-    }
-
-    private void ClearShortcut_Click(object sender, RoutedEventArgs e)
-    {
-        var action = Enum.Parse<RsttHotkey>((string)((FrameworkElement)sender).Tag);
-        TryApplyHotkey(action, string.Empty);
+                break;
+            case ShortcutChange.Reset:
+                TryApplyHotkey(action, GlobalHotkeyManager.GetDefaultGesture(action));
+                break;
+            case ShortcutChange.TurnOff:
+                TryApplyHotkey(action, string.Empty);
+                break;
+        }
     }
 
     private void TryApplyHotkey(RsttHotkey hotkey, string gesture)
     {
         _configuredHotkeys.TryChange(hotkey, gesture, out var error);
-        _viewModel.ShowHotkey(hotkey, error);
+        ShowHotkey(hotkey, error);
+        _viewModel.ConfirmShortcutChange(hotkey);
     }
 
     private void OnHotkeyRegistrationFailed(
         object? sender,
         HotkeyRegistrationFailedEventArgs eventArgs) =>
-        _viewModel.ShowHotkey(eventArgs.Hotkey, eventArgs.Message);
+        ShowHotkey(eventArgs.Hotkey, eventArgs.Message);
 
-    private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs eventArgs)
+    /// <summary>A rejected change leaves the previous shortcut registered.</summary>
+    private void ShowHotkey(RsttHotkey hotkey, string error) =>
+        _viewModel.ShowHotkey(hotkey, _hotkeys.GetGesture(hotkey).Length > 0, error);
+
+    private void FitFrame()
     {
-        if (eventArgs.ClickCount == 2)
-        {
-            ToggleMaximize();
-            return;
-        }
-
-        if (eventArgs.ButtonState == MouseButtonState.Pressed)
-        {
-            DragMove();
-        }
+        Root.Margin = WindowFrame.GetHiddenEdge(this);
+        var isMaximized = WindowState == WindowState.Maximized;
+        Ui.SetIcon(MaximizeButton, isMaximized ? "\uE923" : "\uE922");
+        MaximizeButton.ToolTip = isMaximized ? "Restore" : "Maximize";
     }
 
     private void MinimizeButton_Click(object sender, RoutedEventArgs eventArgs) =>
         WindowState = WindowState.Minimized;
 
     private void MaximizeButton_Click(object sender, RoutedEventArgs eventArgs) =>
-        ToggleMaximize();
+        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
 
     private void CloseButton_Click(object sender, RoutedEventArgs eventArgs) =>
         Close();
-
-    private void ToggleMaximize() =>
-        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
 
     private static System.Drawing.Icon CreateBrandIcon()
     {
@@ -279,6 +281,7 @@ public partial class MainWindow : Window, IDisposable
 
         _disposed = true;
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        _viewModel.ShortcutChangeRequested -= OnShortcutChangeRequested;
         _hotkeys.HotkeyPressed -= OnHotkeyPressed;
         _hotkeys.RegistrationFailed -= OnHotkeyRegistrationFailed;
         _hotkeys.Dispose();
@@ -290,13 +293,18 @@ public partial class MainWindow : Window, IDisposable
 
     private sealed class RsttColorTable : System.Windows.Forms.ProfessionalColorTable
     {
-        public override Color ToolStripDropDownBackground => Color.FromArgb(16, 27, 43);
-        public override Color ImageMarginGradientBegin => Color.FromArgb(16, 27, 43);
-        public override Color ImageMarginGradientMiddle => Color.FromArgb(16, 27, 43);
-        public override Color ImageMarginGradientEnd => Color.FromArgb(16, 27, 43);
-        public override Color MenuItemSelected => Color.FromArgb(23, 58, 61);
-        public override Color MenuItemBorder => Color.FromArgb(40, 215, 196);
-        public override Color SeparatorDark => Color.FromArgb(32, 52, 76);
-        public override Color SeparatorLight => Color.FromArgb(32, 52, 76);
+        public static readonly Color Surface = Color.FromArgb(24, 35, 58);
+        private static readonly Color Highlight = Color.FromArgb(38, 54, 84);
+        private static readonly Color Line = Color.FromArgb(52, 69, 106);
+
+        public override Color ToolStripDropDownBackground => Surface;
+        public override Color ImageMarginGradientBegin => Surface;
+        public override Color ImageMarginGradientMiddle => Surface;
+        public override Color ImageMarginGradientEnd => Surface;
+        public override Color MenuBorder => Line;
+        public override Color MenuItemSelected => Highlight;
+        public override Color MenuItemBorder => Highlight;
+        public override Color SeparatorDark => Line;
+        public override Color SeparatorLight => Line;
     }
 }

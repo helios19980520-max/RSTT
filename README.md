@@ -75,8 +75,8 @@ Choose **x64** for this app, even if an x86 runtime is already installed. Keep a
 
 1. Return to the extracted RSTT folder and double-click **`RSTT.App.exe`**.
 2. This locally packaged build is unsigned. If Windows displays **Windows protected your PC**, check that you obtained the ZIP from the maintainer. For a copy you trust, **More info → Run anyway** may be available. If company policy blocks it, ask your IT administrator to approve the app.
-3. The **Dashboard** should open. A model-not-installed message is normal on a new computer.
-4. Open **Settings**. In **Recognition compute**, choose **CPU** for a simple first setup. Once the CPU setup works, Step 9 explains **Auto** and **CUDA**.
+3. The **Dashboard** should open. **Setup needed** and a welcome message are normal on a new computer.
+4. In the **Speech engine** box, choose **CPU** for a simple first setup. Once the CPU setup works, Step 9 explains **Auto** and **CUDA**.
 5. Keep RSTT running as a normal app. The Microsoft prerequisite may need administrator approval, but everyday transcription does not.
 6. Optional: right-click **RSTT.App.exe → Show more options → Send to → Desktop (create shortcut)** on Windows 11. On Windows 10, **Send to** may be directly in the right-click menu. Use a shortcut to keep the executable with its libraries.
 
@@ -84,34 +84,34 @@ Choose **x64** for this app, even if an x86 runtime is already installed. Keep a
 
 A **model** is the set of files that lets the app recognize speech. Download it once for each Windows user who will use RSTT.
 
-1. Click **Models** in the left sidebar.
-2. Select **Nemotron Streaming English 0.6B INT8** for English speech. It is the recommended realtime starting point. For other languages, inspect the **LANGUAGES** details on a multilingual model before downloading; an English-only model will not recognize every language.
-3. Check the model's size and license information. **Preview** models can be used but have incomplete validation; **Coming later** models cannot be installed yet.
-4. Click **Download & verify**. Leave the app open and watch the progress, download speed, and remaining time. A large model can take a while on a slow connection.
-5. Wait for verification to finish. The app checks the downloaded files before marking the model ready. Downloaded models are stored in your Windows user-data folder, not beside the `.exe`.
-6. The downloaded model is selected automatically. If an already-installed model is not active, select it and click **Use now**. Click **Set default** if you want it selected on future launches.
-7. If you need to interrupt a download, use **Pause download**. Start it again later to resume. If a download fails, check your connection and disk space, then use **Retry** or **Download & verify**, whichever is available.
+1. Click **Choose a model** on the Dashboard, or **Models** in the left sidebar.
+2. Find **Nemotron English** for English speech. It is the recommended starting point. For other languages, check the languages on a model's card before downloading; an English-only model will not recognize every language. The search box and the **Multilingual** filter help you find one.
+3. Check the model's size and license on its card. **Preview** models can be used, but their testing is not finished.
+4. Click **Download** on the card. Leave the app open and watch the progress, download speed, and remaining time. A large model can take a while on a slow connection.
+5. RSTT checks the downloaded files before it uses the model. Downloaded models are stored in your Windows user-data folder, not beside the `.exe`.
+6. The downloaded model is selected automatically and the Dashboard opens. To switch to another installed model, click **Use this model** on its card, or pick it under **Speech engine** on the Dashboard. To start with a model every time, open the **…** menu on its card and choose **Start with this model**.
+7. To interrupt a download, click **Pause**. Click **Download** again later to continue where it stopped. If a download fails, check your connection and disk space, then click **Download** again.
 
-You can use **Open model folder** to see the downloaded files. Keep that folder intact; the app manages its contents.
+You can use **Open folder** to see the downloaded files. Keep that folder intact; the app manages its contents.
 
 ### Step 6. Select and test the audio
 
 **RSTT listens to sound playing through your speakers or headphones. It does not capture your microphone directly.**
 
 1. Play a video, podcast, or other recording with clear speech. Confirm you can hear it.
-2. In RSTT, click **Audio**.
-3. Under **Output device**, leave **Windows default** selected. RSTT then follows you when you switch speakers or headphones, even while it is listening. Pick a specific device only if you always want to capture that one.
-4. Click **Test audio** while the recording is playing. The test lasts about **five seconds**. Watch **Live input level**; the meter should move when sound is present.
-5. If the meter stays still, open Windows **Settings → System → Sound** and check which output device is selected. If you picked a specific device in RSTT, select **Windows default** or the matching device and test again. Also check that the player is playing and not muted.
+2. In RSTT, open the **Dashboard** and look at the **Audio source** box.
+3. Leave **Windows default** selected. RSTT then follows you when you switch speakers or headphones, even while it is listening. Pick a specific device only if you always want to capture that one.
+4. Click **Test** while the recording is playing. The test lasts about **five seconds**. The waveform should move when sound is present.
+5. If it stays flat, open Windows **Settings → System → Sound** and check which output device is selected. If you picked a specific device in RSTT, select **Windows default** or the matching device and test again. Also check that the player is playing and not muted.
 6. If a device is unplugged while RSTT is listening, it continues with the Windows default, and returns to a device you picked when that is connected again. Apps with their own audio-output setting must also use the device that RSTT captures.
 
 ### Step 7. Start transcription and show captions
 
-1. Return to **Dashboard** and click **Start listening**.
+1. Click **Start listening** at the top of the window. The button is there on every page.
 2. Wait for the model to load, then keep playing the speech recording. The first load may take longer than later starts.
-3. Confirm that words appear in **Live transcript**. Live words may change as the model hears more speech.
-4. For floating captions, open **Settings** and turn on **Show live caption overlay**, or press **Ctrl+Alt+C**. The **Captions** page contains appearance and positioning controls.
-5. Click **Stop listening**, or press **Ctrl+Alt+R**, when you want to stop. The same shortcut starts listening again.
+3. Confirm that sentences appear in **Live transcript**. The last sentence is shown in light blue italics while the model may still change it.
+4. For floating captions, turn on the **Captions** switch in the sidebar, or press **Ctrl+Alt+C**. The **Captions** page changes their size, look, and behavior.
+5. Click **Stop**, or press **Ctrl+Alt+R**, when you want to stop. The same shortcut starts listening again.
 
 The overlay does not take keyboard focus away from your other app. RSTT transcribes speech; it does not translate it into a different language.
 
@@ -119,9 +119,9 @@ The overlay does not take keyboard focus away from your other app. RSTT transcri
 
 1. Let a few words appear in **Live transcript**.
 2. Open an empty document in **Notepad** for a first test. Click its writing area so the text cursor is visible.
-3. Press the **middle mouse button**: press down on the scroll wheel, rather than scrolling it. The default shortcut is shown as **MMB**.
-4. The pending transcript is pasted into the document and consumed from RSTT's pending batch. Each paste ends with a space, so several pastes in a row read as one text. New speech waits for your next paste. The clipboard retains the text you pasted.
-5. To use a keyboard shortcut instead, open **Settings → Global shortcuts → Paste Recognized Sentences**, click **Record Shortcut**, press your chosen combination, then click **Confirm**. Resolve any conflict message by choosing another combination.
+3. Press the **middle mouse button**: press down on the scroll wheel, rather than scrolling it. The top of the window always shows the current paste shortcut.
+4. The pending transcript is pasted into the document and consumed from RSTT's pending batch. Each paste ends with a space, so several pastes in a row read as one text. New speech waits for your next paste. The clipboard retains the text you pasted, and the **History** page lists everything you pasted until you close RSTT.
+5. To use a keyboard shortcut instead, open **Shortcuts**, click **Change** next to **Paste recognized text**, press your chosen combination, then click **Save**. Resolve any conflict message by choosing another combination.
 6. If a paste fails, the pending text remains available. Click a normal text field and try again. Windows can block paste into an app running as Administrator when RSTT is running normally.
 
 ### Step 9. Optional: use an NVIDIA GPU
@@ -131,13 +131,13 @@ You can continue using **CPU** on a computer with NVIDIA, AMD, Intel, or no dedi
 1. To check your graphics card, right-click the Windows **Start** button, select **Device Manager**, then expand **Display adapters**. Look for an **NVIDIA** device.
 2. If needed, open [NVIDIA's official driver page](https://www.nvidia.com/en-us/drivers/). Select your graphics-card model and Windows version, download the matching driver, run its installer, follow its on-screen instructions, and restart if requested. On a managed PC, ask IT to handle the driver installation.
 3. Open RSTT and stop listening before changing the compute setting.
-4. Open **Settings → Recognition compute** and select **Auto**. Auto tries the packaged CUDA worker and falls back to CPU if the GPU cannot run the selected model. **CUDA** also reports failed initialization before falling back.
+4. Open **Performance** and select **Auto** under **Recognize speech on**. Auto tries the packaged CUDA worker and falls back to CPU if the GPU cannot run the selected model. **CUDA** also reports failed initialization before falling back.
 5. Keep internet access available for the first GPU setup. Nemotron English and Parakeet use different GPU weights, which the app downloads when needed; allow about **2.5 GB** extra per model.
-6. Under **Settings → Diagnostics**, click **Run self-test**. This uses the app's bundled speech sample to check the chosen backend. Wait for the checks to finish, and read any failed check or fallback explanation.
+6. On the same page, click **Run self-test**. This uses the app's bundled speech sample to check the chosen backend. Wait for the checks to finish, and read any failed check or fallback explanation.
 7. Return to **Dashboard**, start listening, and play speech. **CUDA Active** appears only after real audio has been decoded on the GPU. A detected NVIDIA card by itself does not prove GPU recognition is running.
 8. If the GPU setup fails, select **CPU** and continue using RSTT. The troubleshooting table below explains where to find diagnostics.
 
-If you received the **CPU-only ZIP**, get the full ZIP to use CUDA and extract it into a fresh folder. Your downloaded models and settings remain in Windows user data. The **Install Accelerator Pack** button opens the releases page; it does not install a graphics driver or download a pack automatically.
+If you received the **CPU-only ZIP**, get the full ZIP to use CUDA and extract it into a fresh folder. Your downloaded models and settings remain in Windows user data. After a self-test, **Get it** next to a missing part opens the web page it comes from; it does not install anything by itself.
 
 ### Step 10. Close, update, or remove the app
 
@@ -154,13 +154,13 @@ If you received the **CPU-only ZIP**, get the full ZIP to use CUDA and extract i
 | Windows mentions `VCRUNTIME140.dll`, `VCRUNTIME140_1.dll`, or `MSVCP140.dll` | Install or repair the official Microsoft **x64** Visual C++ Redistributable in Step 3, then reopen RSTT. |
 | A worker or another DLL is missing, or Windows asks for .NET | Re-extract the complete release ZIP into a fresh folder. Run the top-level `RSTT.App.exe`; keep its `.dll` files and the entire `workers` folder. Build-output folders and individual EXEs are not the portable release. |
 | Model download fails or pauses | Check internet access and free space on your Windows user-data drive. Resume/retry in **Models**. Network filtering can block model hosts; on a managed network ask IT to check access. |
-| Start listening is unavailable | Finish installing a usable model, select it with **Use now** if needed, and select an audio-output device. |
-| No audio level or no words | Repeat **Test audio** while speech is playing through the selected output device. Speaking into a microphone alone does not feed this app. Check the selected model supports the spoken language. |
-| Text appears slowly or falls behind | Try the recommended Nemotron English model for English, close other heavy apps, and try a faster recognition mode. If available, verify NVIDIA acceleration with Step 9. |
+| Start listening is unavailable | Finish installing a usable model, select it with **Use this model** if needed, and select an audio-output device. |
+| No audio level or no words | Repeat **Test** in the **Audio source** box while speech is playing through the selected output device. Speaking into a microphone alone does not feed this app. Check the selected model supports the spoken language. |
+| Text appears slowly or falls behind | Try the recommended Nemotron English model for English, close other heavy apps, and choose another **Priority** in **Settings**. The **Performance** page shows whether your PC keeps up. If available, verify NVIDIA acceleration with Step 9. |
 | CUDA is unavailable or RSTT uses CPU | Check that you have the full release, a compatible NVIDIA GPU/driver, enough GPU memory, and a CUDA-capable model. Use **Run self-test** and read the fallback reason. CPU remains usable. |
-| The shortcut does nothing | Check **Settings → Global shortcuts** for conflicts. MMB means pressing the wheel. For paste, focus a normal editable text field with pending text available. |
+| The shortcut does nothing | Open **Shortcuts**. A shortcut that says **Not working** shows the reason below it. Middle click means pressing the wheel. For paste, focus a normal editable text field with pending text available. |
 | The window disappeared | Open hidden notification-area icons near the clock and double-click RSTT. It may have minimized to the tray. |
-| You need to report a problem | Open **Settings → Diagnostics → Copy diagnostics**, then paste the report into your message to the maintainer. **About → Open local logs** opens the log folder. Describe what you clicked and what appeared. |
+| You need to report a problem | Open **Performance**, click **Run self-test**, then **Copy report**, and paste the report into your message to the maintainer. **Settings → Files → Logs** opens the log folder. Describe what you clicked and what appeared. |
 
 **Setup is complete when:** audio moves the meter, the selected model is active, speech appears in Live transcript, and your paste shortcut inserts it into a test document.
 
@@ -217,12 +217,11 @@ measured GPU results, remaining model limits, and validation details.
 | Default | Action |
 | --- | --- |
 | `Ctrl+Alt+R` | Start/stop listening |
-| `MMB` | Paste Recognized Sentences |
+| `MMB` (middle mouse button) | Paste recognized text |
 | `Ctrl+Alt+C` | Show/hide captions |
 
-Click **Record Shortcut**, press a single key, keyboard combination, or MMB (including MMB+B),
-and click **Confirm**. Cancel, Reset, and Clear are available. Clear disables the
-binding. Keyboard conflicts and duplicate RSTT bindings preserve the old shortcut.
+On the **Shortcuts** page, click **Change**, press a single key, keyboard combination, or MMB (including MMB+B),
+and click **Save**. The **…** menu can reset a shortcut or turn it off. Keyboard conflicts and duplicate RSTT bindings preserve the old shortcut.
 While no recognized text is waiting, middle clicks work normally in other programs.
 
 ## Runtime architecture
@@ -306,7 +305,7 @@ Install models through the app as described in the user guide. The **CUDA runtim
 
 ### Create a CPU-only release
 
-The supplied application artwork is stored in `src\RSTT.App\Assets\RSTT.png`; its multi-size Windows icon is `RSTT.ico` in the same folder. Both are embedded in the app. To replace the artwork for a future build, run the following before publishing, using your image's actual path:
+The supplied application artwork is stored in `src\RSTT.App\Assets\RSTT.png`; its multi-size Windows icon is `RSTT.ico` in the same folder. Both are embedded in the app. To replace the artwork for a future build, run the following before publishing, using your image's actual path. `-SmallImagePath` can add a simpler drawing for the 16 to 24 pixel sizes, as the current icon has:
 
 ```powershell
 pwsh -NoProfile -File .\scripts\Convert-AppIcon.ps1 -ImagePath "C:\path\to\icon.png"

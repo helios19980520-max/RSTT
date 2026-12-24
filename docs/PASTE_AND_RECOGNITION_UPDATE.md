@@ -41,11 +41,11 @@ Raw reports are under `artifacts/test-results/`:
 
 ## Paste and shortcut behavior
 
-Speech collects in **Live transcript**. Focus a text input and press the configured **Paste Recognized Sentences** shortcut (MMB by default). RSTT copies the pending batch to the Windows clipboard and sends one Shift+Insert paste command. It does not send character-by-character input. The clipboard retains the text.
+Speech collects in **Live transcript**. Focus a text input and press the configured **Paste recognized text** shortcut (MMB by default). RSTT copies the pending batch to the Windows clipboard and sends one Shift+Insert paste command. It does not send character-by-character input. The clipboard retains the text.
 
-A paste includes the visible partial hypothesis, except a last word that is still being recognized. Each paste ends with a space. Later revisions retain the consumed prefix. Speech arriving during a paste remains for the next batch. Pending text survives stop/start and model reloads; Copy does not consume it, and Clear discards it. Failed pastes retain the batch. Destination applications must support clipboard paste.
+A paste includes the visible partial hypothesis, except a last word that is still being recognized. Each paste ends with a space. Later revisions retain the consumed prefix. Speech arriving during a paste remains for the next batch. Pending text survives stop/start and model reloads; Copy and Save do not consume it, and Clear discards it. Pasted text is listed on the History page, in memory only, until RSTT closes. Failed pastes retain the batch. Destination applications must support clipboard paste.
 
-Settings offers Record Shortcut, Confirm, Cancel, Reset, and Clear. Keyboard combinations, MMB, modifier+MMB, and MMB+B are supported. Conflicts preserve the previous binding. Escape or switching away cancels recording. Cleared shortcuts stay disabled after restart. Existing user settings are preserved.
+The Shortcuts page offers Change, Reset to default, and Turn off. Keyboard combinations, MMB, modifier+MMB, and MMB+B are supported. Conflicts preserve the previous binding. Escape or switching away cancels recording. Cleared shortcuts stay disabled after restart. Existing user settings are preserved.
 
 ## Build and run
 
