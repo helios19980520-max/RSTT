@@ -5,6 +5,7 @@ using System.Windows.Input;
 using Microsoft.Extensions.Logging;
 using RSTT.App.Services;
 using RSTT.App.ViewModels;
+using RSTT.Core.Abstractions;
 
 namespace RSTT.App;
 
@@ -14,13 +15,14 @@ public partial class MainWindow : Window, IDisposable
     private readonly System.Windows.Forms.NotifyIcon _trayIcon;
     private readonly CaptionOverlayWindow _overlay;
     private readonly GlobalHotkeyManager _hotkeys;
-    private bool _syncingHotkeys;
+    private readonly ConfiguredHotkeys _configuredHotkeys;
     private bool _overlayPositionInitialized;
     private bool _allowClose;
     private bool _disposed;
 
     public MainWindow(
         MainViewModel viewModel,
+        ISettingsService settings,
         ILogger<GlobalHotkeyManager> hotkeyLogger)
     {
         _viewModel = viewModel;
@@ -28,7 +30,11 @@ public partial class MainWindow : Window, IDisposable
         InitializeComponent();
         _overlay = new CaptionOverlayWindow { DataContext = viewModel };
         _overlay.ContentRendered += InitializeOverlayPosition;
-        _hotkeys = new GlobalHotkeyManager(this, hotkeyLogger);
+        _hotkeys = new GlobalHotkeyManager(this, hotkeyLogger)
+        {
+            IsUsable = hotkey => hotkey != RsttHotkey.PasteRecognizedSentences || viewModel.HasTextToPaste,
+        };
+        _configuredHotkeys = new ConfiguredHotkeys(_hotkeys, settings);
         _hotkeys.HotkeyPressed += OnHotkeyPressed;
         _hotkeys.RegistrationFailed += OnHotkeyRegistrationFailed;
         _trayIcon = CreateTrayIcon();
@@ -85,12 +91,10 @@ public partial class MainWindow : Window, IDisposable
             _trayIcon.Text = $"RSTT — {_viewModel.StatusLabel}";
         }
 
-        if (eventArgs.PropertyName is "" or
-            nameof(MainViewModel.ToggleListeningHotkey) or
-            nameof(MainViewModel.PasteRecognizedSentencesHotkey) or
-            nameof(MainViewModel.ToggleCaptionsHotkey))
+        // Every property changes at once when settings are loaded or reset.
+        if (eventArgs.PropertyName is "")
         {
-            SyncConfiguredHotkeys();
+            RegisterSavedHotkeys();
         }
     }
 
@@ -187,29 +191,17 @@ public partial class MainWindow : Window, IDisposable
         }
     }
 
-    private void SyncConfiguredHotkeys()
+    private void RegisterSavedHotkeys()
     {
-        if (_syncingHotkeys || !_hotkeys.IsInitialized)
+        if (!_hotkeys.IsInitialized)
         {
             return;
         }
 
-        _syncingHotkeys = true;
-        try
+        foreach (var hotkey in Enum.GetValues<RsttHotkey>())
         {
-            TryApplyHotkey(
-                RsttHotkey.ToggleListening,
-                _viewModel.ToggleListeningHotkey);
-            TryApplyHotkey(
-                RsttHotkey.PasteRecognizedSentences,
-                _viewModel.PasteRecognizedSentencesHotkey);
-            TryApplyHotkey(
-                RsttHotkey.ToggleCaptionOverlay,
-                _viewModel.ToggleCaptionsHotkey);
-        }
-        finally
-        {
-            _syncingHotkeys = false;
+            _configuredHotkeys.TryRegisterSaved(hotkey, out var error);
+            _viewModel.ShowHotkey(hotkey, error);
         }
     }
 
@@ -218,7 +210,7 @@ public partial class MainWindow : Window, IDisposable
         var action = Enum.Parse<RsttHotkey>((string)((FrameworkElement)sender).Tag);
         var recorder = new ShortcutRecorderWindow(_hotkeys, action) { Owner = this };
         if (recorder.ShowDialog() == true)
-            _viewModel.ConfirmHotkeyRegistration(action, _hotkeys.GetGesture(action));
+            TryApplyHotkey(action, _hotkeys.GetGesture(action));
     }
 
     private void ResetShortcut_Click(object sender, RoutedEventArgs e)
@@ -235,37 +227,14 @@ public partial class MainWindow : Window, IDisposable
 
     private void TryApplyHotkey(RsttHotkey hotkey, string gesture)
     {
-        if (_hotkeys.TryReplace(hotkey, gesture, out var error))
-        {
-            _viewModel.ConfirmHotkeyRegistration(
-                hotkey,
-                _hotkeys.GetGesture(hotkey));
-            return;
-        }
-
-        _viewModel.RejectHotkeyRegistration(
-            hotkey,
-            _hotkeys.GetGesture(hotkey),
-            error);
+        _configuredHotkeys.TryChange(hotkey, gesture, out var error);
+        _viewModel.ShowHotkey(hotkey, error);
     }
 
     private void OnHotkeyRegistrationFailed(
         object? sender,
-        HotkeyRegistrationFailedEventArgs eventArgs)
-    {
-        _syncingHotkeys = true;
-        try
-        {
-            _viewModel.RejectHotkeyRegistration(
-                eventArgs.Hotkey,
-                _hotkeys.GetGesture(eventArgs.Hotkey),
-                eventArgs.Message);
-        }
-        finally
-        {
-            _syncingHotkeys = false;
-        }
-    }
+        HotkeyRegistrationFailedEventArgs eventArgs) =>
+        _viewModel.ShowHotkey(eventArgs.Hotkey, eventArgs.Message);
 
     private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs eventArgs)
     {

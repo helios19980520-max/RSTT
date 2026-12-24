@@ -17,6 +17,7 @@ using RSTT.Core.Models;
 using RSTT.Core.Settings;
 using RSTT.Core.State;
 using RSTT.Core.Transcription;
+using RSTT.Input;
 
 namespace RSTT.App.ViewModels;
 
@@ -51,22 +52,22 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private string _selectedModelFilter = "All";
     private string _diagnosticsText = "Run the self-test to collect system, graphics, CUDA, ASR, audio, and performance status.";
     private AudioDevice? _selectedAudioDevice;
+    private AudioDevice? _capturedDevice;
+    private bool _isUpdatingDevices;
     private ModelInformation? _selectedModel;
     private CaptionSegment? _currentCaption;
     private PerformanceSnapshot? _performanceSnapshot;
     private ApplicationState _currentState = ApplicationState.Initializing;
     private ComputeBackend _computeBackend = ComputeBackend.Auto;
     private RecognitionMode _recognitionMode = RecognitionMode.Balanced;
-    private TextInjectionDeliveryMode _textInjectionDeliveryMode =
-        TextInjectionDeliveryMode.Automatic;
     private int _selectedPageIndex;
-    private bool _isTextInjectionEnabled = true;
     private bool _isCaptionOverlayEnabled = true;
     private bool _minimizeToTray = true;
     private bool _startMinimized;
     private bool _autoStartListening;
     private bool _captionAlwaysOnTop = true;
     private bool _captionShowStableTextOnly;
+    private string _stableCaptionText = string.Empty;
     private bool _captionPositionLocked = true;
     private bool _captionShowStatusIndicator = true;
     private bool _isDownloadingModel;
@@ -137,7 +138,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         RetryModelCommand = new AsyncRelayCommand(RetryModelAsync, () => !IsDownloadingModel, ReportCommandFailure);
         ResetSettingsCommand = new AsyncRelayCommand(ResetSettingsAsync, null, ReportCommandFailure);
         PasteRecognizedSentencesCommand = new AsyncRelayCommand(PasteRecognizedSentencesAsync, null, ReportCommandFailure);
-        CopyTranscriptCommand = new RelayCommand(CopyTranscript, () => !string.IsNullOrWhiteSpace(TranscriptText));
+        CopyTranscriptCommand = new AsyncRelayCommand(CopyTranscriptAsync, () => !string.IsNullOrWhiteSpace(TranscriptText), ReportCommandFailure);
         ClearTranscriptCommand = new RelayCommand(ClearTranscript, () => !string.IsNullOrWhiteSpace(TranscriptText));
         OpenModelsFolderCommand = new RelayCommand(() => OpenFolder(_paths.ModelsDirectory));
         OpenLogsFolderCommand = new RelayCommand(() => OpenFolder(_paths.LogsDirectory));
@@ -145,9 +146,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             RunDiagnosticsAsync,
             () => !IsRunningDiagnostics,
             ReportCommandFailure);
-        CopyDiagnosticsCommand = new RelayCommand(
-            CopyDiagnostics,
-            () => !string.IsNullOrWhiteSpace(DiagnosticsText));
+        CopyDiagnosticsCommand = new AsyncRelayCommand(
+            CopyDiagnosticsAsync,
+            () => !string.IsNullOrWhiteSpace(DiagnosticsText),
+            ReportCommandFailure);
         OpenDiagnosticLinkCommand = new ParameterRelayCommand(
             OpenDiagnosticLink,
             parameter => parameter is string value &&
@@ -159,6 +161,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _coordinator.StateChanged += OnStateChanged;
         _coordinator.TranscriptUpdated += OnTranscriptUpdated;
         _audioCapture.AudioLevelChanged += OnAudioLevelChanged;
+        _audioCapture.DevicesChanged += OnAudioDevicesChanged;
         _modelManager.ModelChanged += OnModelChanged;
         ModelsView = CollectionViewSource.GetDefaultView(Models);
         ModelsView.Filter = FilterModel;
@@ -196,7 +199,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public AsyncRelayCommand PasteRecognizedSentencesCommand { get; }
 
-    public RelayCommand CopyTranscriptCommand { get; }
+    public AsyncRelayCommand CopyTranscriptCommand { get; }
 
     public RelayCommand ClearTranscriptCommand { get; }
 
@@ -206,7 +209,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public AsyncRelayCommand RunDiagnosticsCommand { get; }
 
-    public RelayCommand CopyDiagnosticsCommand { get; }
+    public AsyncRelayCommand CopyDiagnosticsCommand { get; }
 
     public ParameterRelayCommand OpenDiagnosticLinkCommand { get; }
 
@@ -326,20 +329,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         set => SetProperty(ref _selectedPageIndex, value);
     }
 
-    public bool IsTextInjectionEnabled
-    {
-        get => _isTextInjectionEnabled;
-        set
-        {
-            if (SetProperty(ref _isTextInjectionEnabled, value))
-            {
-                _settings.Current.TextInjectionEnabled = value;
-                OnPropertyChanged(nameof(TargetApplicationLabel));
-                PersistSettings();
-            }
-        }
-    }
-
     public bool IsCaptionOverlayEnabled
     {
         get => _isCaptionOverlayEnabled;
@@ -348,27 +337,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             if (SetProperty(ref _isCaptionOverlayEnabled, value))
             {
                 _settings.Current.CaptionOverlayEnabled = value;
-                PersistSettings();
-            }
-        }
-    }
-
-    public TextInjectionDeliveryMode TextInjectionDeliveryMode
-    {
-        get => _textInjectionDeliveryMode;
-        set
-        {
-            if (SetProperty(ref _textInjectionDeliveryMode, value))
-            {
-                _settings.Current.TextInjectionDeliveryMode = value;
-                ActionMessage = value switch
-                {
-                    TextInjectionDeliveryMode.Automatic =>
-                        "Automatic uses the compatibility profile for modern Notepad.",
-                    TextInjectionDeliveryMode.Compatibility =>
-                        "Compatibility uses measured single-unit paired Unicode pacing for modern Notepad.",
-                    _ => "Direct uses unpaced Unicode blocks.",
-                };
                 PersistSettings();
             }
         }
@@ -571,6 +539,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 _settings.Current.CaptionShowStableTextOnly = value;
                 OnPropertyChanged(nameof(CaptionPendingText));
                 OnPropertyChanged(nameof(OverlayPendingText));
+                OnPropertyChanged(nameof(CurrentCaptionText));
+                OnPropertyChanged(nameof(HasCurrentCaption));
                 PersistSettings();
             }
         }
@@ -592,7 +562,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public string CurrentCaptionText => IsOverlayPreviewing
         ? "Pending speech is replaced as recognition becomes more certain."
         : CaptionShowStableTextOnly
-            ? string.Empty
+            ? _stableCaptionText
             : CurrentCaption?.Text ?? string.Empty;
 
     public bool HasCurrentCaption => !string.IsNullOrWhiteSpace(CurrentCaptionText);
@@ -610,12 +580,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         get => _selectedAudioDevice;
         set
         {
-            if (SetProperty(ref _selectedAudioDevice, value))
+            // The list control clears its selection while the list is being rebuilt.
+            if (value is null || _isUpdatingDevices || value.Id == _selectedAudioDevice?.Id)
             {
-                _settings.Current.AudioDeviceId = value?.Id;
-                OnPropertyChanged(nameof(SelectedAudioDeviceName));
-                PersistSettings();
+                return;
             }
+
+            _selectedAudioDevice = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(SelectedAudioDeviceName));
+            _settings.Current.AudioDeviceId = value.Id.Length == 0 ? null : value.Id;
+            _settings.Current.AudioDeviceName = AudioDeviceChoices.NameToSave(value);
+            _audioCapture.SelectDevice(_settings.Current.AudioDeviceId);
+            PersistSettings();
         }
     }
 
@@ -735,9 +712,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public IReadOnlyList<RecognitionMode> RecognitionModes { get; } =
         Enum.GetValues<RecognitionMode>();
-
-    public IReadOnlyList<TextInjectionDeliveryMode> TextInjectionDeliveryModes { get; } =
-        Enum.GetValues<TextInjectionDeliveryMode>();
 
     public IReadOnlyList<string> RecognitionLanguages { get; } =
     [
@@ -1018,6 +992,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         RefreshPendingPaste();
     }
 
+    /// <summary>Whether pressing the paste shortcut now would have anything to paste.</summary>
+    public bool HasTextToPaste => _coordinator.PendingPaste is { } pending &&
+        (pending.Text.Length > 0 || pending.Partial.Length > 0);
+
     private void RefreshPendingPaste()
     {
         var pending = _coordinator.PendingPaste;
@@ -1028,57 +1006,35 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public void ToggleCaptionOverlay() => IsCaptionOverlayEnabled = !IsCaptionOverlayEnabled;
 
-    public void ConfirmHotkeyRegistration(RsttHotkey hotkey, string gesture)
+    /// <summary>Shows the saved shortcut and, if it could not be registered, why.</summary>
+    public void ShowHotkey(RsttHotkey hotkey, string error)
     {
+        var gesture = ConfiguredHotkeys.GetSaved(_settings.Current, hotkey);
         switch (hotkey)
         {
             case RsttHotkey.ToggleListening:
-                _settings.Current.ToggleListeningHotkey = gesture;
-                ToggleListeningHotkeyError = string.Empty;
                 ToggleListeningHotkey = gesture;
+                ToggleListeningHotkeyError = error;
                 break;
             case RsttHotkey.PasteRecognizedSentences:
-                _settings.Current.PasteRecognizedSentencesHotkey = gesture;
-                PasteRecognizedSentencesHotkeyError = string.Empty;
                 PasteRecognizedSentencesHotkey = gesture;
+                PasteRecognizedSentencesHotkeyError = error;
                 OnPropertyChanged(nameof(TargetApplicationLabel));
                 break;
             case RsttHotkey.ToggleCaptionOverlay:
-                _settings.Current.ToggleCaptionsHotkey = gesture;
-                ToggleCaptionsHotkeyError = string.Empty;
                 ToggleCaptionsHotkey = gesture;
-                break;
-        }
-
-        ActionMessage = $"{gesture} is registered globally.";
-        PersistSettings();
-    }
-
-    public void RejectHotkeyRegistration(
-        RsttHotkey hotkey,
-        string workingGesture,
-        string error)
-    {
-        switch (hotkey)
-        {
-            case RsttHotkey.ToggleListening:
-                _toggleListeningHotkey = workingGesture;
-                ToggleListeningHotkeyError = error;
-                OnPropertyChanged(nameof(ToggleListeningHotkey));
-                break;
-            case RsttHotkey.PasteRecognizedSentences:
-                _pasteRecognizedSentencesHotkey = workingGesture;
-                PasteRecognizedSentencesHotkeyError = error;
-                OnPropertyChanged(nameof(PasteRecognizedSentencesHotkey));
-                break;
-            case RsttHotkey.ToggleCaptionOverlay:
-                _toggleCaptionsHotkey = workingGesture;
                 ToggleCaptionsHotkeyError = error;
-                OnPropertyChanged(nameof(ToggleCaptionsHotkey));
                 break;
         }
 
-        ActionMessage = error;
+        if (error.Length > 0)
+        {
+            ActionMessage = error;
+            return;
+        }
+
+        ActionMessage = gesture.Length == 0 ? "The shortcut is off." : $"{gesture} is registered globally.";
+        PersistSettings();
     }
 
     public async Task FlushSettingsAsync()
@@ -1110,7 +1066,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     private bool CanToggleListening() =>
-        _applicationState.Current.State is ApplicationState.Ready or ApplicationState.Listening;
+        _applicationState.Current.State.CanToggleListening();
 
     private async Task RefreshAudioDevicesAsync()
     {
@@ -1122,18 +1078,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         IsRefreshingDevices = true;
         try
         {
-            var selectedId = SelectedAudioDevice?.Id ?? _settings.Current.AudioDeviceId;
-            var devices = await _audioCapture.GetOutputDevicesAsync().ConfigureAwait(true);
-            AudioDevices.Clear();
-            foreach (var device in devices)
-            {
-                AudioDevices.Add(device);
-            }
-
-            SelectedAudioDevice = AudioDevices.FirstOrDefault(device => device.Id == selectedId)
-                ?? AudioDevices.FirstOrDefault(device => device.IsDefault)
-                ?? AudioDevices.FirstOrDefault();
-            ActionMessage = AudioDevices.Count == 0
+            var devices = await LoadAudioDevicesAsync().ConfigureAwait(true);
+            ActionMessage = devices.Count == 0
                 ? "No active Windows output device was found."
                 : $"Audio source ready: {SelectedAudioDeviceName}";
         }
@@ -1147,6 +1093,77 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             IsRefreshingDevices = false;
         }
+    }
+
+    private async Task<IReadOnlyList<AudioDevice>> LoadAudioDevicesAsync()
+    {
+        var devices = await _audioCapture.GetOutputDevicesAsync().ConfigureAwait(true);
+        var settings = _settings.Current;
+        var choices = AudioDeviceChoices.Build(devices, settings.AudioDeviceId, settings.AudioDeviceName);
+        if (settings.AudioDeviceId != choices.DeviceId || settings.AudioDeviceName != choices.DeviceName)
+        {
+            settings.AudioDeviceId = choices.DeviceId;
+            settings.AudioDeviceName = choices.DeviceName;
+            PersistSettings();
+        }
+
+        if (!AudioDevices.SequenceEqual(choices.Items))
+        {
+            _isUpdatingDevices = true;
+            try
+            {
+                AudioDevices.Clear();
+                foreach (var device in choices.Items)
+                {
+                    AudioDevices.Add(device);
+                }
+            }
+            finally
+            {
+                _isUpdatingDevices = false;
+            }
+        }
+
+        _selectedAudioDevice = choices.Selected;
+        OnPropertyChanged(nameof(SelectedAudioDevice));
+        OnPropertyChanged(nameof(SelectedAudioDeviceName));
+        return devices;
+    }
+
+    private void OnAudioDevicesChanged(object? sender, EventArgs eventArgs)
+    {
+        System.Windows.Application.Current?.Dispatcher.BeginInvoke(async () =>
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            try
+            {
+                await LoadAudioDevicesAsync().ConfigureAwait(true);
+            }
+            catch (Exception exception)
+            {
+                LogAudioDeviceEnumerationFailed(_logger, exception);
+            }
+
+            ReportCapturedDevice();
+        });
+    }
+
+    private void ReportCapturedDevice()
+    {
+        var captured = _audioCapture.ActiveDevice;
+        if (!IsListening || captured == _capturedDevice)
+        {
+            return;
+        }
+
+        _capturedDevice = captured;
+        ActionMessage = captured is null
+            ? "No audio device is connected. Listening continues when one is."
+            : $"Now listening to {captured.Name}";
     }
 
     private bool _reloadRunning;
@@ -1267,11 +1284,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             AppendInvariant($"RTF: {performance.RealtimeFactor:N3}");
             AppendInvariant($"Decode P50/P95/max: {performance.DecodeP50Ms:N1}/{performance.DecodeP95Ms:N1}/{performance.DecodeMaxMs:N1} ms");
             AppendInvariant($"Audio queue: {performance.AudioQueueDurationMs:N1} ms");
-            AppendInvariant($"Injection rate: {performance.InjectionHz:N2}/s");
-            AppendInvariant($"Average injection length: {performance.AverageInjectionUtf16Length:N1} UTF-16 units");
+            AppendInvariant($"Paste rate: {performance.InjectionHz:N2}/s");
+            AppendInvariant($"Average paste length: {performance.AverageInjectionUtf16Length:N1} UTF-16 units");
             AppendInvariant($"SendInput calls: {performance.SendInputCallsPerSecond:N2}/s");
-            AppendInvariant($"Injection queue high-watermark: {performance.InjectionQueueHighWatermark}");
-            AppendInvariant($"Injection failures: {performance.InjectionFailures}");
+            AppendInvariant($"Paste failures: {performance.InjectionFailures}");
             AppendInvariant($"Working set: {performance.WorkingSetBytes / 1024d / 1024d:N1} MiB");
             builder.AppendLine();
             builder.AppendLine("Transcript content: excluded");
@@ -1360,10 +1376,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         return samples.ToArray();
     }
 
-    private void CopyDiagnostics()
+    private Task CopyDiagnosticsAsync() =>
+        CopyAsync(DiagnosticsText, "Diagnostics copied without transcript content.");
+
+    private async Task CopyAsync(string text, string copiedMessage)
     {
-        System.Windows.Clipboard.SetText(DiagnosticsText);
-        ActionMessage = "Diagnostics copied without transcript content.";
+        ActionMessage = await ClipboardText.TryCopyAsync(text).ConfigureAwait(true)
+            ? copiedMessage
+            : "Nothing was copied: another program is using the clipboard. Try again.";
     }
 
     private static void OpenDiagnosticLink(object? parameter)
@@ -1392,7 +1412,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         using var cancellation = new CancellationTokenSource();
         try
         {
-            await _audioCapture.StartAsync(SelectedAudioDevice?.Id, cancellation.Token).ConfigureAwait(true);
+            await _audioCapture.StartAsync(_settings.Current.AudioDeviceId, cancellation.Token).ConfigureAwait(true);
             ActionMessage = "Testing the selected Windows output. Play any sound to move the meter.";
             var drainTask = Task.Run(
                 async () =>
@@ -1434,7 +1454,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         DownloadProgressText = "Preparing secure download…";
         _modelDownloadCancellation?.Dispose();
         _modelDownloadCancellation = new CancellationTokenSource();
-        _applicationState.TransitionTo(ApplicationState.ModelDownloading, "Downloading local speech model…");
+
+        // A working model keeps listening while another one downloads. Only a session
+        // that has nothing to run yet is shown as downloading.
+        var stateBeforeDownload = _applicationState.Current;
+        var showDownloadState = stateBeforeDownload.State is
+            ApplicationState.Initializing or ApplicationState.ModelMissing or ApplicationState.Error;
+        if (showDownloadState)
+        {
+            _applicationState.TransitionTo(ApplicationState.ModelDownloading, "Downloading local speech model…");
+        }
 
         var progress = new Progress<ModelDownloadProgress>(update =>
         {
@@ -1461,15 +1490,27 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             RefreshModels();
             DownloadProgress = 100;
             DownloadProgressText = "Verified and installed";
+            var resume = _coordinator.IsListening;
             await _coordinator.ReloadModelAsync().ConfigureAwait(true);
+            if (resume)
+            {
+                await _coordinator.StartAsync().ConfigureAwait(true);
+            }
+
             ActionMessage = $"{SelectedModel.DisplayName} is verified, active, and ready.";
             SelectedPageIndex = 0;
         }
         catch (OperationCanceledException)
         {
             DownloadProgressText = "Download paused — start again to resume";
-            _applicationState.TransitionTo(ApplicationState.ModelMissing, "Model download paused");
+            RestoreStateAfterDownload("Model download paused");
             ActionMessage = "The partial download was kept safely and can be resumed.";
+        }
+        catch (Exception)
+        {
+            DownloadProgressText = "Download failed — start again to retry";
+            RestoreStateAfterDownload("Model download failed");
+            throw;
         }
         finally
         {
@@ -1477,6 +1518,27 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _modelDownloadCancellation?.Dispose();
             _modelDownloadCancellation = null;
             RefreshModels();
+        }
+
+        void RestoreStateAfterDownload(string missingModelMessage)
+        {
+            // A failed reload after the download has already reported its own state.
+            if (_applicationState.Current.State != ApplicationState.ModelDownloading)
+            {
+                return;
+            }
+
+            if (stateBeforeDownload.State == ApplicationState.Error)
+            {
+                _applicationState.TransitionTo(
+                    ApplicationState.Error,
+                    stateBeforeDownload.StatusMessage,
+                    stateBeforeDownload.Error);
+            }
+            else
+            {
+                _applicationState.TransitionTo(ApplicationState.ModelMissing, missingModelMessage);
+            }
         }
     }
 
@@ -1601,14 +1663,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ActionMessage = "Settings restored to safe defaults.";
     }
 
-    private void CopyTranscript()
-    {
-        if (!string.IsNullOrWhiteSpace(TranscriptText))
-        {
-            System.Windows.Clipboard.SetText(TranscriptText);
-            ActionMessage = "Transcript copied to the clipboard.";
-        }
-    }
+    private Task CopyTranscriptAsync() =>
+        CopyAsync(TranscriptText, "Transcript copied to the clipboard.");
 
     private void ClearTranscript()
     {
@@ -1633,8 +1689,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private void ApplySettings(AppSettings settings)
     {
-        _isTextInjectionEnabled = settings.TextInjectionEnabled;
-        _textInjectionDeliveryMode = settings.TextInjectionDeliveryMode;
         _isCaptionOverlayEnabled = settings.CaptionOverlayEnabled;
         _minimizeToTray = settings.MinimizeToTray;
         _startMinimized = settings.StartMinimized;
@@ -1662,6 +1716,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private static void CopySettings(AppSettings source, AppSettings destination)
     {
         destination.AudioDeviceId = source.AudioDeviceId;
+        destination.AudioDeviceName = source.AudioDeviceName;
         destination.SpeechEngine = source.SpeechEngine;
         destination.SpeechModel = source.SpeechModel;
         destination.Language = source.Language;
@@ -1752,6 +1807,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             if (state.Error is not null)
             {
                 ActionMessage = state.Error.Message;
+            }
+
+            if (state.State == ApplicationState.Listening)
+            {
+                ReportCapturedDevice();
+            }
+            else
+            {
+                _capturedDevice = null;
             }
 
             RaiseListeningProperties();
@@ -1855,6 +1919,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         CurrentCaption = current;
+        if (SetProperty(ref _stableCaptionText, captions.StablePartialText, nameof(CurrentCaptionText)))
+        {
+            OnPropertyChanged(nameof(HasCurrentCaption));
+        }
     }
 
     private void PersistSettings()
@@ -1996,6 +2064,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _coordinator.StateChanged -= OnStateChanged;
         _coordinator.TranscriptUpdated -= OnTranscriptUpdated;
         _audioCapture.AudioLevelChanged -= OnAudioLevelChanged;
+        _audioCapture.DevicesChanged -= OnAudioDevicesChanged;
         _modelManager.ModelChanged -= OnModelChanged;
         GC.SuppressFinalize(this);
     }

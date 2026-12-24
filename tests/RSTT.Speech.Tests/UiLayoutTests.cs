@@ -1,16 +1,18 @@
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Xml.Linq;
+using RSTT.App.ViewModels;
 using RSTT.Core.Models;
 using Xunit;
 
 namespace RSTT.Speech.Tests;
 
 [Collection(NativeInputTestGroup.Name)]
-public sealed class UiLayoutTests
+public sealed partial class UiLayoutTests
 {
     [Fact]
     public async Task RendersDashboardSettingsAndRecorderWithoutOpeningAWindow()
@@ -25,8 +27,8 @@ public sealed class UiLayoutTests
                 var app = XDocument.Load(Path.Combine(root.FullName, "src/RSTT.App/App.xaml"));
                 var output = Path.Combine(root.FullName, "artifacts/test-results/ui");
                 Directory.CreateDirectory(output);
-                Render(root.FullName, app, "MainWindow.xaml", new PreviewModel { SelectedPageIndex = 0 }, 1180, 780, Path.Combine(output, "dashboard.png"));
-                Render(root.FullName, app, "MainWindow.xaml", new PreviewModel { SelectedPageIndex = 4 }, 1180, 1280, Path.Combine(output, "settings.png"));
+                Render(root.FullName, app, "MainWindow.xaml", new PreviewModel { SelectedPageIndex = 0 }, 1180, 780, Path.Combine(output, "dashboard.png"), requiresLevelBar: true);
+                Render(root.FullName, app, "MainWindow.xaml", new PreviewModel { SelectedPageIndex = 4 }, 1180, 1280, Path.Combine(output, "settings.png"), "CUDA driver");
                 Render(root.FullName, app, "ShortcutRecorderWindow.xaml", new PreviewModel(), 550, 340, Path.Combine(output, "recorder.png"));
                 completion.SetResult();
             }
@@ -37,7 +39,57 @@ public sealed class UiLayoutTests
         await completion.Task;
     }
 
-    private static void Render(string root, XDocument app, string file, object data, int width, int height, string output)
+    [Fact]
+    public void EveryStaticResourceUsedByTheAppIsDefined()
+    {
+        var root = new DirectoryInfo(TestRepository.AppWorkerRoot);
+        while (!File.Exists(Path.Combine(root.FullName, "RSTT.sln"))) root = root.Parent!;
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var files = Directory.GetFiles(Path.Combine(root.FullName, "src/RSTT.App"), "*.xaml", SearchOption.TopDirectoryOnly)
+            .Select(file => (Name: Path.GetFileName(file), Document: XDocument.Load(file))).ToArray();
+        var shared = Keys(files.Single(file => file.Name == "App.xaml").Document);
+        // A missing key only fails when its template is first shown, long after startup.
+        var missing = files.SelectMany(file =>
+        {
+            var known = shared.Union(Keys(file.Document)).ToHashSet(StringComparer.Ordinal);
+            return file.Document.Descendants().Attributes()
+                .SelectMany(attribute => StaticResourceReference().Matches(attribute.Value))
+                .Select(match => match.Groups[1].Value)
+                .Where(key => !known.Contains(key))
+                .Select(key => $"{file.Name}: {key}");
+        }).Distinct().ToArray();
+        Assert.Empty(missing);
+
+        IEnumerable<string> Keys(XDocument document) =>
+            document.Descendants().Attributes(x + "Key").Select(attribute => attribute.Value);
+    }
+
+    [GeneratedRegex(@"\{StaticResource\s+([^\s{}]+)\}")]
+    private static partial Regex StaticResourceReference();
+
+    private static IEnumerable<T> Descendants<T>(DependencyObject parent) where T : DependencyObject
+    {
+        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(parent); index++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, index);
+            if (child is UIElement { Visibility: not Visibility.Visible }) continue;
+            if (child is T match) yield return match;
+            foreach (var descendant in Descendants<T>(child)) yield return descendant;
+        }
+    }
+
+    private static IEnumerable<string> VisibleText(DependencyObject parent)
+    {
+        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(parent); index++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, index);
+            if (child is TextBlock { ActualHeight: 0 }) continue;
+            if (child is TextBlock block) yield return block.Text;
+            foreach (var text in VisibleText(child)) yield return text;
+        }
+    }
+
+    private static void Render(string root, XDocument app, string file, object data, int width, int height, string output, string? expectedText = null, bool requiresLevelBar = false)
     {
         XNamespace ns = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
         XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
@@ -64,6 +116,13 @@ public sealed class UiLayoutTests
         visual.Measure(new Size(width, height));
         visual.Arrange(new Rect(0, 0, width, height));
         visual.UpdateLayout();
+        foreach (var bar in Descendants<ProgressBar>(visual).Where(bar => bar.ActualWidth > 0))
+        {
+            var indicator = Descendants<Border>(bar).Single(border => border.Name == "PART_Indicator");
+            Assert.Equal(bar.ActualWidth * bar.Value / bar.Maximum, indicator.ActualWidth, 1);
+        }
+        if (requiresLevelBar) Assert.Contains(Descendants<ProgressBar>(visual), bar => bar.ActualWidth > 0 && bar.Value == 0.5);
+        if (expectedText is not null) Assert.Contains(VisibleText(visual), text => text == expectedText);
         var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
         bitmap.Render(visual);
         var encoder = new PngBitmapEncoder();
@@ -79,6 +138,9 @@ public sealed class UiLayoutTests
     {
         public int SelectedPageIndex { get; set; }
         public bool HasTranscript => true;
+        public double AudioLevel => 0.5;
+        public ComputeDiagnosticItem[] ComputeDiagnostics =>
+            [new("CUDA driver", "Ready", "Driver found", "1", "1", @"C:\Windows\System32\nvcuda.dll", "")];
         public bool ShowOnboarding => false;
         public string PreviewStableText => "This paragraph is waiting to be pasted. Focus an input and press MMB.";
         public string PreviewPendingText => " New speech appears here.";

@@ -39,7 +39,20 @@ static async Task<int> RunAsync(string[] arguments)
         1,
         PipeTransmissionMode.Byte,
         PipeOptions.Asynchronous | PipeOptions.WriteThrough);
-    await pipe.WaitForConnectionAsync().ConfigureAwait(false);
+    // RSTT connects within seconds. If it died first, this process must not wait forever.
+    using (var connection = new CancellationTokenSource(TimeSpan.FromSeconds(30)))
+    {
+        try
+        {
+            await pipe.WaitForConnectionAsync(connection.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            Console.Error.WriteLine("RSTT did not connect to this worker in time.");
+            return 3;
+        }
+    }
+
     await using var runtime = new WhisperRuntime(Backend);
     while (pipe.IsConnected)
     {

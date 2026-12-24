@@ -24,8 +24,6 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RSTT.Whisper.Worker", "src\
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RSTT.Whisper.Cuda12.Worker", "src\RSTT.Whisper.Cuda12.Worker\RSTT.Whisper.Cuda12.Worker.csproj", "{B476BF7D-203B-45DC-916F-B345EE880EF7}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RSTT.Notepad.IntegrationRunner", "tests\RSTT.Notepad.IntegrationRunner\RSTT.Notepad.IntegrationRunner.csproj", "{52943C11-7C8A-44C0-867C-27B3E06773CC}"
-EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RSTT.Sherpa.Worker", "src\RSTT.Sherpa.Worker\RSTT.Sherpa.Worker.csproj", "{8E25DB4B-A2F0-4DA4-9F12-0C8E5543A1B7}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RSTT.Sherpa.Cuda12.Worker", "src\RSTT.Sherpa.Cuda12.Worker\RSTT.Sherpa.Cuda12.Worker.csproj", "{F2B36E5D-1E7A-45A9-8D28-4D3CF43AEB9E}"
@@ -180,18 +178,6 @@ Global
 		{B476BF7D-203B-45DC-916F-B345EE880EF7}.Release|x64.Build.0 = Release|Any CPU
 		{B476BF7D-203B-45DC-916F-B345EE880EF7}.Release|x86.ActiveCfg = Release|Any CPU
 		{B476BF7D-203B-45DC-916F-B345EE880EF7}.Release|x86.Build.0 = Release|Any CPU
-		{52943C11-7C8A-44C0-867C-27B3E06773CC}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{52943C11-7C8A-44C0-867C-27B3E06773CC}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{52943C11-7C8A-44C0-867C-27B3E06773CC}.Debug|x64.ActiveCfg = Debug|Any CPU
-		{52943C11-7C8A-44C0-867C-27B3E06773CC}.Debug|x64.Build.0 = Debug|Any CPU
-		{52943C11-7C8A-44C0-867C-27B3E06773CC}.Debug|x86.ActiveCfg = Debug|Any CPU
-		{52943C11-7C8A-44C0-867C-27B3E06773CC}.Debug|x86.Build.0 = Debug|Any CPU
-		{52943C11-7C8A-44C0-867C-27B3E06773CC}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{52943C11-7C8A-44C0-867C-27B3E06773CC}.Release|Any CPU.Build.0 = Release|Any CPU
-		{52943C11-7C8A-44C0-867C-27B3E06773CC}.Release|x64.ActiveCfg = Release|Any CPU
-		{52943C11-7C8A-44C0-867C-27B3E06773CC}.Release|x64.Build.0 = Release|Any CPU
-		{52943C11-7C8A-44C0-867C-27B3E06773CC}.Release|x86.ActiveCfg = Release|Any CPU
-		{52943C11-7C8A-44C0-867C-27B3E06773CC}.Release|x86.Build.0 = Release|Any CPU
 		{8E25DB4B-A2F0-4DA4-9F12-0C8E5543A1B7}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{8E25DB4B-A2F0-4DA4-9F12-0C8E5543A1B7}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{8E25DB4B-A2F0-4DA4-9F12-0C8E5543A1B7}.Debug|x64.ActiveCfg = Debug|Any CPU

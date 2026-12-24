@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
-using Microsoft.Extensions.Logging.Abstractions;
 using RSTT.Core.Abstractions;
 using RSTT.Core.Models;
 using RSTT.Input;
@@ -10,31 +9,13 @@ using Xunit;
 namespace RSTT.Speech.Tests;
 
 [Collection(NativeInputTestGroup.Name)]
-public sealed class Win32TextInjectionIntegrationTests
+public sealed class ClipboardPasteIntegrationTests
 {
-    private static readonly string[] ExactCorpus =
-    [
-        "The quick brown fox jumps over the lazy dog.",
-        "Punctuation: commas, periods... semicolons; colons: quotes \"exact\"!",
-        "日本語の文字起こしを正確に入力します。",
-        "한국어 음성을 정확하게 입력합니다.",
-        "café déjà vu — naïve façade",
-        "Emoji and surrogate pairs: 🙂🚀👩‍💻",
-        new string('L', 2_048),
-    ];
-
-    [Fact]
-    public void NativeInputLayoutMatchesWindowsX64Abi()
-    {
-        Assert.True(Environment.Is64BitProcess);
-        Assert.Equal(40, Win32TextInjectionService.NativeInputSize);
-    }
-
     [Fact]
     [Trait("Category", "WindowsIntegration")]
     public async Task ClipboardPasteDeliversUnicodeBatchesThroughNativeEditControl()
     {
-        await using var host = await NativeEditControlHost.StartAsync(recordEvents: true);
+        await using var host = await NativeEditControlHost.StartAsync();
         using var service = new Win32ClipboardPasteService();
         const string first = "First paragraph: 日本語 🙂.";
         const string second = " Second paragraph: café 🚀.";
@@ -42,90 +23,6 @@ public sealed class Win32TextInjectionIntegrationTests
         Assert.Equal(first, await host.WaitForExactTextAsync(first, TimeSpan.FromSeconds(5)));
         Assert.True((await service.InjectAsync(Request(second, 2))).Succeeded);
         Assert.Equal(first + second, await host.WaitForExactTextAsync(first + second, TimeSpan.FromSeconds(5)));
-    }
-
-    [Fact]
-    [Trait("Category", "WindowsIntegration")]
-    public async Task DedicatedNativeEditControlReceivesExactCorpus()
-    {
-        foreach (var expected in ExactCorpus)
-        {
-            await using var host = await NativeEditControlHost.StartAsync();
-            using var service = new Win32TextInjectionService(
-                NullLogger<Win32TextInjectionService>.Instance);
-
-            var result = await service.InjectAsync(Request(expected, 1));
-
-            Assert.Equal(TextInjectionStatus.Success, result.Status);
-            Assert.Equal(
-                expected,
-                await host.WaitForExactTextAsync(expected, TimeSpan.FromSeconds(5)));
-        }
-    }
-
-    [Fact]
-    [Trait("Category", "WindowsIntegration")]
-    public async Task OneHundredConsecutiveCommitsAreExactWithNoSkipPath()
-    {
-        await using var host = await NativeEditControlHost.StartAsync();
-        using var service = new Win32TextInjectionService(
-            NullLogger<Win32TextInjectionService>.Instance);
-        const string sentence = "Exact repeated sentence 0123456789. ";
-        var expected = string.Concat(Enumerable.Repeat(sentence, 100));
-
-        for (var index = 1; index <= 100; index++)
-        {
-            var result = await service.InjectAsync(Request(sentence, index));
-            Assert.Equal(TextInjectionStatus.Success, result.Status);
-        }
-
-        Assert.Equal(
-            expected,
-            await host.WaitForExactTextAsync(expected, TimeSpan.FromSeconds(10)));
-    }
-
-    [Fact]
-    [Trait("Category", "WindowsIntegration")]
-    public async Task ConsecutiveCommitBoundariesDoNotAlterText()
-    {
-        await using var host = await NativeEditControlHost.StartAsync();
-        using var service = new Win32TextInjectionService(
-            NullLogger<Win32TextInjectionService>.Instance);
-        var segments = new[] { "RSTT", " exact", " consecutive", " commits", " 🙂" };
-        var expected = string.Concat(segments);
-
-        for (var index = 0; index < segments.Length; index++)
-        {
-            var result = await service.InjectAsync(Request(segments[index], index + 1));
-            Assert.Equal(TextInjectionStatus.Success, result.Status);
-        }
-
-        Assert.Equal(
-            expected,
-            await host.WaitForExactTextAsync(expected, TimeSpan.FromSeconds(5)));
-    }
-
-    [Fact]
-    [Trait("Category", "WindowsIntegration")]
-    public async Task NativeMessageTraceContainsOneMarkedDownUpPairPerUtf16Unit()
-    {
-        const string expected = "Marked Unicode 🙂";
-        await using var host = await NativeEditControlHost.StartAsync(recordEvents: true);
-        using var service = new Win32TextInjectionService(
-            NullLogger<Win32TextInjectionService>.Instance);
-
-        var result = await service.InjectAsync(Request(expected, 1));
-
-        Assert.Equal(TextInjectionStatus.Success, result.Status);
-        Assert.Equal(
-            expected,
-            await host.WaitForExactTextAsync(expected, TimeSpan.FromSeconds(5)));
-        var events = await host.WaitForMarkedEventsAsync(
-            expected.Length * 2,
-            TimeSpan.FromSeconds(5));
-        Assert.Equal(expected.Length, events.Count(item => item.Message == 0x0100));
-        Assert.Equal(expected.Length, events.Count(item => item.Message == 0x0101));
-        Assert.All(events, item => Assert.Equal(1, item.RepeatCount));
     }
 
     private static InjectionRequest Request(string text, long commitId) =>
@@ -140,22 +37,19 @@ public sealed class Win32TextInjectionIntegrationTests
     {
         private readonly string _directory;
         private readonly string _outputPath;
-        private readonly string _eventsPath;
         private readonly Process _process;
 
         private NativeEditControlHost(
             string directory,
             string outputPath,
-            string eventsPath,
             Process process)
         {
             _directory = directory;
             _outputPath = outputPath;
-            _eventsPath = eventsPath;
             _process = process;
         }
 
-        public static async Task<NativeEditControlHost> StartAsync(bool recordEvents = false)
+        public static async Task<NativeEditControlHost> StartAsync()
         {
             var directory = Path.Combine(
                 Path.GetTempPath(),
@@ -163,7 +57,6 @@ public sealed class Win32TextInjectionIntegrationTests
             Directory.CreateDirectory(directory);
             var readyPath = Path.Combine(directory, "ready.txt");
             var outputPath = Path.Combine(directory, "output.txt");
-            var eventsPath = Path.Combine(directory, "events.txt");
             var executable = LocateTestHostExecutable();
             var startInfo = new ProcessStartInfo(executable)
             {
@@ -171,16 +64,11 @@ public sealed class Win32TextInjectionIntegrationTests
             };
             startInfo.ArgumentList.Add(readyPath);
             startInfo.ArgumentList.Add(outputPath);
-            if (recordEvents)
-            {
-                startInfo.ArgumentList.Add(eventsPath);
-            }
             var process = Process.Start(startInfo) ??
                 throw new InvalidOperationException("The native edit-control host did not start.");
             var host = new NativeEditControlHost(
                 directory,
                 outputPath,
-                eventsPath,
                 process);
             try
             {
@@ -202,40 +90,6 @@ public sealed class Win32TextInjectionIntegrationTests
                 await host.DisposeAsync();
                 throw;
             }
-        }
-
-        public async Task<IReadOnlyList<RecordedInputEvent>> WaitForMarkedEventsAsync(
-            int expectedCount,
-            TimeSpan timeout)
-        {
-            var deadline = DateTime.UtcNow + timeout;
-            var events = Array.Empty<RecordedInputEvent>();
-            while (DateTime.UtcNow < deadline)
-            {
-                if (File.Exists(_eventsPath))
-                {
-                    try
-                    {
-                        events = (await File.ReadAllLinesAsync(_eventsPath))
-                            .Select(ParseEvent)
-                            .Where(item =>
-                                item.ExtraInfo == Win32TextInjectionService.InputMarker &&
-                                item.Message is 0x0100 or 0x0101)
-                            .ToArray();
-                        if (events.Length >= expectedCount)
-                        {
-                            return events;
-                        }
-                    }
-                    catch (IOException)
-                    {
-                    }
-                }
-
-                await Task.Delay(20);
-            }
-
-            return events;
         }
 
         public async Task<string> WaitForExactTextAsync(string expected, TimeSpan timeout)
@@ -319,20 +173,6 @@ public sealed class Win32TextInjectionIntegrationTests
                 : throw new FileNotFoundException(
                     "Build the dedicated input test host before running integration tests.",
                     executable);
-        }
-
-        private static RecordedInputEvent ParseEvent(string line)
-        {
-            var fields = line.Split(';');
-            if (fields.Length != 5)
-            {
-                throw new FormatException("The native input event record is malformed.");
-            }
-
-            return new RecordedInputEvent(
-                int.Parse(fields[1], CultureInfo.InvariantCulture),
-                int.Parse(fields[3], CultureInfo.InvariantCulture),
-                (nint)long.Parse(fields[4], CultureInfo.InvariantCulture));
         }
 
         private static async Task<(nint Window, nint Editor)> WaitForReadyAsync(
@@ -487,10 +327,5 @@ public sealed class Win32TextInjectionIntegrationTests
             public int Right;
             public int Bottom;
         }
-
-        public sealed record RecordedInputEvent(
-            int Message,
-            int RepeatCount,
-            nint ExtraInfo);
     }
 }

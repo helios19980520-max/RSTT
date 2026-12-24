@@ -11,28 +11,30 @@ public sealed partial class GlobalHotkeyManager
     private LowLevelHook? _mouseCallback;
     private nint _keyboardHook;
     private nint _mouseHook;
-    private bool _middleDown;
-    private bool _middleUsed;
-    private bool _swallowMiddleUp;
-    private HotkeyModifiers _middleModifiers;
+    private readonly MiddleButtonGestures _middleButton;
     private readonly HashSet<uint> _suppressedKeys = [];
 
     public bool IsRecording { get; private set; }
     public event EventHandler<string>? ShortcutRecorded;
 
+    /// <summary>
+    /// Tells whether an action has something to do now. Middle clicks for an action that
+    /// has not are left to the program under the pointer.
+    /// </summary>
+    public Func<RsttHotkey, bool> IsUsable { get; set; } = _ => true;
+
     public bool BeginRecording(out string error)
     {
         if (!EnsureInputHooks(out error)) return false;
         IsRecording = true;
-        _middleDown = false;
-        _middleUsed = false;
+        _middleButton.Cancel();
         return true;
     }
 
     public void EndRecording()
     {
         IsRecording = false;
-        _middleUsed = true;
+        _middleButton.Cancel();
     }
 
     private bool EnsureInputHooks(out string error)
@@ -60,22 +62,18 @@ public sealed partial class GlobalHotkeyManager
         if (IsRecording && down && !IsModifier(key.VirtualKey))
         {
             var gesture = key.VirtualKey == 0x1B ? "Escape" :
-                new HotkeyGesture(CurrentModifiers(), key.VirtualKey, _middleDown).ToString();
+                new HotkeyGesture(CurrentModifiers(), key.VirtualKey, _middleButton.IsDown).ToString();
             _suppressedKeys.Add(key.VirtualKey);
             _window.Dispatcher.BeginInvoke(() => { if (IsRecording) ShortcutRecorded?.Invoke(this, gesture); });
             return 1;
         }
 
-        if (!IsRecording && down && _middleDown && !_middleUsed && !IsModifier(key.VirtualKey))
+        if (!IsRecording && down && !IsModifier(key.VirtualKey) &&
+            _middleButton.KeyDown(CurrentModifiers(), key.VirtualKey) is { } hotkey)
         {
-            var gesture = new HotkeyGesture(CurrentModifiers(), key.VirtualKey, true);
-            if (TryDispatchMouseGesture(gesture))
-            {
-                _middleUsed = true;
-                _suppressedKeys.Add(key.VirtualKey);
-                return 1;
-            }
-            _middleUsed = true; // An unmatched chord must not become a plain MMB paste on release.
+            Dispatch(hotkey);
+            _suppressedKeys.Add(key.VirtualKey);
+            return 1;
         }
         return CallNextHookEx(0, code, message, data);
     }
@@ -88,39 +86,34 @@ public sealed partial class GlobalHotkeyManager
         if ((mouse.Flags & 1) != 0) return CallNextHookEx(0, code, message, data);
         if (message == 0x207)
         {
-            _middleDown = true;
-            _middleUsed = false;
-            _middleModifiers = CurrentModifiers();
-            _swallowMiddleUp = IsRecording || _registrations.Values.Any(item =>
-                item.Gesture.MiddleMouse && item.Gesture.Modifiers == _middleModifiers);
+            var modifiers = CurrentModifiers();
+            var swallow = _middleButton.Press(modifiers, mouse.X, mouse.Y, IsRecording);
             if (IsRecording)
             {
-                var gesture = new HotkeyGesture(_middleModifiers, 0, true).ToString();
+                var gesture = new HotkeyGesture(modifiers, 0, true).ToString();
                 _window.Dispatcher.BeginInvoke(() => { if (IsRecording) ShortcutRecorded?.Invoke(this, gesture); });
             }
-            if (_swallowMiddleUp) return 1;
+            if (swallow) return 1;
         }
         else
         {
-            _middleDown = false;
-            if (!IsRecording && !_middleUsed && _swallowMiddleUp)
-                TryDispatchMouseGesture(new HotkeyGesture(_middleModifiers, 0, true));
-            if (_swallowMiddleUp) { _swallowMiddleUp = false; return 1; }
+            var release = _middleButton.Release(mouse.X, mouse.Y, out var hotkey);
+            if (hotkey is { } pressed) Dispatch(pressed);
+            // The hooks ignore injected input, so the repeated click reaches the program below.
+            if (release == MiddleButtonRelease.Replay)
+                _window.Dispatcher.BeginInvoke(() => mouse_event(0x20 | 0x40, 0, 0, 0, 0));
+            if (release != MiddleButtonRelease.PassThrough) return 1;
         }
         return CallNextHookEx(0, code, message, data);
     }
 
-    private bool TryDispatchMouseGesture(HotkeyGesture gesture)
-    {
-        foreach (var pair in _registrations)
-        {
-            if (pair.Value.Gesture != gesture) continue;
-            var action = pair.Key;
-            _window.Dispatcher.BeginInvoke(() => { if (!IsRecording && !_disposed) HotkeyPressed?.Invoke(this, action); });
-            return true;
-        }
-        return false;
-    }
+    private IEnumerable<KeyValuePair<RsttHotkey, HotkeyGesture>> UsableShortcuts() =>
+        from item in _registrations
+        where IsUsable(item.Key)
+        select KeyValuePair.Create(item.Key, item.Value.Gesture);
+
+    private void Dispatch(RsttHotkey hotkey) =>
+        _window.Dispatcher.BeginInvoke(() => { if (!IsRecording && !_disposed) HotkeyPressed?.Invoke(this, hotkey); });
 
     private static bool IsModifier(uint key) => key is 0x10 or 0x11 or 0x12 or 0x5B or 0x5C or >= 0xA0 and <= 0xA5;
     private static HotkeyModifiers CurrentModifiers()
@@ -149,5 +142,6 @@ public sealed partial class GlobalHotkeyManager
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool UnhookWindowsHookEx(nint hook);
     [DllImport("user32.dll")] private static extern nint CallNextHookEx(nint hook, int code, nint message, nint data);
     [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
+    [DllImport("user32.dll")] private static extern void mouse_event(uint flags, int x, int y, uint data, nuint extra);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern nint GetModuleHandle(string? name);
 }

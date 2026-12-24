@@ -23,7 +23,6 @@ public sealed record PerformanceSnapshot(
     double InjectionHz,
     double AverageInjectionUtf16Length,
     double SendInputCallsPerSecond,
-    int InjectionQueueHighWatermark,
     long InjectionFailures,
     long CoalescedUiEvents,
     string Provider,

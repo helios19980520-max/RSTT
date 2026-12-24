@@ -11,6 +11,7 @@ using Xunit;
 namespace RSTT.Speech.Tests;
 
 [Collection(NativeInputTestGroup.Name)]
+[Trait("Category", "WindowsIntegration")]
 public sealed class GlobalShortcutTests
 {
     private static readonly (string Recorded, string Saved)[] RecordedGestures =

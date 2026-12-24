@@ -13,7 +13,7 @@ public abstract partial class SherpaWorkerRecognitionEngine : ISpeechRecognition
     private readonly IPerformanceMonitor _performance;
     private readonly ILogger _logger;
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private SherpaWorkerClient? _client;
+    private ISherpaWorkerClient? _client;
     private SessionGenerationId _generation;
     private string _language = "auto";
     private bool _workerSessionStarted;
@@ -36,9 +36,15 @@ public abstract partial class SherpaWorkerRecognitionEngine : ISpeechRecognition
         ModelInformation = models.GetSelectedModel();
     }
 
-    public bool IsReady => _client is not null;
+    public bool IsReady => _client is { IsUsable: true };
 
     public ModelInformation ModelInformation { get; private set; }
+
+    /// <summary>Starts the isolated worker process. Tests substitute a scripted worker.</summary>
+    internal Func<ComputeBackend, CancellationToken, Task<ISherpaWorkerClient>> StartWorkerAsync { get; set; } =
+        static async (backend, cancellationToken) => await SherpaWorkerClient
+            .StartAsync(backend, cancellationToken)
+            .ConfigureAwait(false);
 
     public event EventHandler<RecognitionHypothesis>? RecognitionResultAvailable;
 
@@ -48,8 +54,9 @@ public abstract partial class SherpaWorkerRecognitionEngine : ISpeechRecognition
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (_client is null)
+            if (!IsReady)
             {
+                await DisposeClientUnsafeAsync().ConfigureAwait(false);
                 await LoadUnsafeAsync(cancellationToken).ConfigureAwait(false);
             }
         }
@@ -164,7 +171,30 @@ public abstract partial class SherpaWorkerRecognitionEngine : ISpeechRecognition
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            await FinishSessionUnsafeAsync(cancellationToken).ConfigureAwait(false);
+            if (_client is null)
+            {
+                return;
+            }
+
+            if (IsReady)
+            {
+                try
+                {
+                    await FinishSessionUnsafeAsync(cancellationToken).ConfigureAwait(false);
+                    return;
+                }
+                catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+                {
+                    LogWorkerUnusable(_logger, exception);
+                }
+            }
+
+            // The worker process died or its pipe is out of step. Nothing sent to it
+            // can succeed again, so a clean recognizer means a new process.
+            var started = _started;
+            await DisposeClientUnsafeAsync().ConfigureAwait(false);
+            await LoadUnsafeAsync(cancellationToken).ConfigureAwait(false);
+            _started = started;
         }
         finally
         {
@@ -207,11 +237,10 @@ public abstract partial class SherpaWorkerRecognitionEngine : ISpeechRecognition
 
         foreach (var backend in candidates)
         {
-            SherpaWorkerClient? candidate = null;
+            ISherpaWorkerClient? candidate = null;
             try
             {
-                candidate = await SherpaWorkerClient
-                    .StartAsync(backend, cancellationToken)
+                candidate = await StartWorkerAsync(backend, cancellationToken)
                     .ConfigureAwait(false);
                 if (backend == ComputeBackend.Cuda)
                 {
@@ -383,10 +412,10 @@ public abstract partial class SherpaWorkerRecognitionEngine : ISpeechRecognition
         _started = false;
         _workerSessionStarted = false;
         _cudaActive = false;
-        if (_client is not null)
+        if (_client is { } worker)
         {
-            await _client.DisposeAsync().ConfigureAwait(false);
             _client = null;
+            await worker.DisposeAsync().ConfigureAwait(false);
         }
     }
 
@@ -449,6 +478,11 @@ public abstract partial class SherpaWorkerRecognitionEngine : ISpeechRecognition
 
     private void ThrowIfDisposed() =>
         ObjectDisposedException.ThrowIf(_disposed, this);
+
+    [LoggerMessage(
+        LogLevel.Warning,
+        "The sherpa worker could not finish its session and is being restarted.")]
+    private static partial void LogWorkerUnusable(ILogger logger, Exception exception);
 
     [LoggerMessage(
         LogLevel.Warning,

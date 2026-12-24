@@ -2,6 +2,7 @@ using RSTT.Core.Models;
 
 namespace RSTT.Core.Abstractions;
 
+/// <summary>Delivers recognized text to the focused application when the user asks for it.</summary>
 public interface ITextInjectionService
 {
     Task<TextInjectionResult> InjectAsync(
@@ -12,27 +13,16 @@ public interface ITextInjectionService
 public enum TextInjectionStatus
 {
     Success,
-    Partial,
     TargetChanged,
     SelfFocused,
-    ElevatedTarget,
     Unavailable,
     Failed,
 }
 
 public sealed record TextInjectionResult(
     TextInjectionStatus Status,
-    int ExpectedInputCount,
-    int SentInputCount,
-    int CommittedUtf16Offset,
-    nint TargetWindowHandle,
-    uint TargetProcessId,
-    int Win32Error,
     string? DiagnosticMessage = null,
-    int Utf16UnitsPerBlock = 0,
-    int SendInputCallCount = 0,
-    int QueueDepthAtEnqueue = 0,
-    string DeliveryProfile = "")
+    int SendInputCallCount = 0)
 {
     public bool Succeeded => Status == TextInjectionStatus.Success;
 }

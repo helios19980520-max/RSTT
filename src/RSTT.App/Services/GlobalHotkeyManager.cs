@@ -65,6 +65,7 @@ public sealed partial class GlobalHotkeyManager : IGlobalHotkeyService
     {
         _window = window;
         _logger = logger;
+        _middleButton = new MiddleButtonGestures(UsableShortcuts);
         _window.SourceInitialized += OnSourceInitialized;
         // Loaded is an idempotent fallback for windows whose HWND was created while
         // XAML/WindowChrome was being initialized before this service subscribed.

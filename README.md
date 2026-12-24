@@ -1,6 +1,6 @@
 # RSTT
 
-**RSTT — Real-Time Speech-to-Text** is a local-first Windows desktop captioning and text-injection utility by Helios.
+**RSTT — Real-Time Speech-to-Text** is a local-first Windows desktop captioning and speech-to-text utility by Helios.
 
 RSTT captures the selected Windows playback device with WASAPI loopback, recognizes speech locally with sherpa-onnx, displays a non-activating caption overlay, and pastes pending recognized text into the focused application only on demand. Recognition does not require an account, API key, cloud speech service, analytics endpoint, or transcript upload.
 
@@ -100,10 +100,10 @@ You can use **Open model folder** to see the downloaded files. Keep that folder 
 
 1. Play a video, podcast, or other recording with clear speech. Confirm you can hear it.
 2. In RSTT, click **Audio**.
-3. Under **Output device**, choose the same speakers or headphones that are playing the recording. If you just connected a device, click **Refresh** first.
+3. Under **Output device**, leave **Windows default** selected. RSTT then follows you when you switch speakers or headphones, even while it is listening. Pick a specific device only if you always want to capture that one.
 4. Click **Test audio** while the recording is playing. The test lasts about **five seconds**. Watch **Live input level**; the meter should move when sound is present.
-5. If the meter stays still, open Windows **Settings → System → Sound** and check which output device is selected. Select the matching device in RSTT and test again. Also check that the player is playing and not muted.
-6. If you change between speakers, USB headphones, and Bluetooth headphones later, repeat this step. Apps with their own audio-output setting must also use the device selected in RSTT.
+5. If the meter stays still, open Windows **Settings → System → Sound** and check which output device is selected. If you picked a specific device in RSTT, select **Windows default** or the matching device and test again. Also check that the player is playing and not muted.
+6. If a device is unplugged while RSTT is listening, it continues with the Windows default, and returns to a device you picked when that is connected again. Apps with their own audio-output setting must also use the device that RSTT captures.
 
 ### Step 7. Start transcription and show captions
 
@@ -120,7 +120,7 @@ The overlay does not take keyboard focus away from your other app. RSTT transcri
 1. Let a few words appear in **Live transcript**.
 2. Open an empty document in **Notepad** for a first test. Click its writing area so the text cursor is visible.
 3. Press the **middle mouse button**: press down on the scroll wheel, rather than scrolling it. The default shortcut is shown as **MMB**.
-4. The pending transcript is pasted into the document and consumed from RSTT's pending batch. New speech waits for your next paste. The clipboard retains the text you pasted.
+4. The pending transcript is pasted into the document and consumed from RSTT's pending batch. Each paste ends with a space, so several pastes in a row read as one text. New speech waits for your next paste. The clipboard retains the text you pasted.
 5. To use a keyboard shortcut instead, open **Settings → Global shortcuts → Paste Recognized Sentences**, click **Record Shortcut**, press your chosen combination, then click **Confirm**. Resolve any conflict message by choosing another combination.
 6. If a paste fails, the pending text remains available. Click a normal text field and try again. Windows can block paste into an app running as Administrator when RSTT is running normally.
 
@@ -223,6 +223,7 @@ measured GPU results, remaining model limits, and validation details.
 Click **Record Shortcut**, press a single key, keyboard combination, or MMB (including MMB+B),
 and click **Confirm**. Cancel, Reset, and Clear are available. Clear disables the
 binding. Keyboard conflicts and duplicate RSTT bindings preserve the old shortcut.
+While no recognized text is waiting, middle clicks work normally in other programs.
 
 ## Runtime architecture
 
@@ -373,9 +374,17 @@ dotnet publish src\RSTT.App\RSTT.App.csproj -c Release -r win-x64 --self-contain
 
 Its output is **artifacts\publish\win-x64**. Add `-p:IncludeAcceleratorWorkers=false` to omit the CUDA workers even when a pack exists locally.
 
-The Windows text-injection integration fixture is non-destructive: it always
-uses a uniquely named temporary document and a fresh Notepad HWND. It never
-types into or closes a user document.
+### Tests that use the real desktop
+
+A few tests use the real keyboard, clipboard, audio devices or graphics card. They
+replace the clipboard content and briefly take the focus, so leave the computer alone
+while they run. To run everything else:
+
+```powershell
+dotnet test RSTT.sln -c Release --no-build --filter "Category!=WindowsIntegration"
+```
+
+GitHub runs the same command for every pull request; see `.github/workflows/build.yml`.
 
 ## Privacy and licensing
 

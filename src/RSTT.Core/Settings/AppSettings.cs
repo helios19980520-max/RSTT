@@ -4,7 +4,14 @@ namespace RSTT.Core.Settings;
 
 public sealed class AppSettings
 {
+    /// <summary>The device the user picked, or null to follow the Windows default.</summary>
     public string? AudioDeviceId { get; set; }
+
+    /// <summary>
+    /// Names the picked device while it is not connected. An id without a name was saved by
+    /// a version that stored whichever device was the default when it first started.
+    /// </summary>
+    public string? AudioDeviceName { get; set; }
 
     public string SpeechEngine { get; set; } = "SherpaOnnx";
 

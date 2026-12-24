@@ -67,16 +67,6 @@ public sealed record ComputeDiagnosticsReport(
     ComputeBackend SelectedBackend,
     string ActiveBackendLabel);
 
-public sealed record ComputeBenchmarkResult(
-    string ModelId,
-    string Revision,
-    string ProfileId,
-    ComputeBackend Backend,
-    double RealtimeFactor,
-    long PeakWorkingSetBytes,
-    DateTimeOffset MeasuredAt,
-    string RuntimeVersion);
-
 public sealed record ComputeBackendProbe(
     ComputeBackend Backend,
     bool IsAvailable,

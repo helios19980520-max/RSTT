@@ -26,7 +26,6 @@ public sealed class PerformanceMonitor : IPerformanceMonitor, IDisposable
     private long _injectionUtf16Units;
     private long _sendInputCalls;
     private long _injectionFailures;
-    private int _injectionQueueHighWatermark;
     private long _coalescedUiEvents;
     private long _droppedAudioMilliseconds;
     private int _audioQueueDepth;
@@ -116,7 +115,6 @@ public sealed class PerformanceMonitor : IPerformanceMonitor, IDisposable
     public void RecordInjectionAttempt(
         int utf16Length,
         int sendInputCallCount,
-        int queueDepth,
         bool succeeded)
     {
         Interlocked.Increment(ref _injectionAttempts);
@@ -125,20 +123,6 @@ public sealed class PerformanceMonitor : IPerformanceMonitor, IDisposable
         if (!succeeded)
         {
             Interlocked.Increment(ref _injectionFailures);
-        }
-
-        var boundedDepth = Math.Max(0, queueDepth);
-        while (true)
-        {
-            var current = Volatile.Read(ref _injectionQueueHighWatermark);
-            if (boundedDepth <= current ||
-                Interlocked.CompareExchange(
-                    ref _injectionQueueHighWatermark,
-                    boundedDepth,
-                    current) == current)
-            {
-                break;
-            }
         }
     }
 
@@ -236,7 +220,6 @@ public sealed class PerformanceMonitor : IPerformanceMonitor, IDisposable
                 ? 0
                 : injectionUtf16Units / (double)injectionAttempts,
             sendInputCalls / elapsedSeconds,
-            Volatile.Read(ref _injectionQueueHighWatermark),
             Interlocked.Read(ref _injectionFailures),
             Interlocked.Read(ref _coalescedUiEvents),
             Volatile.Read(ref _provider),

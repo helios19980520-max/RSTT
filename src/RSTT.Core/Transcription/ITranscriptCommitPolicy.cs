@@ -34,6 +34,11 @@ public abstract class TranscriptCommitPolicyBase : ITranscriptCommitPolicy
             _previousHypothesis,
             normalizedText,
             hypothesis.IsFinal || hypothesis.CommitPending);
+        if (hypothesis.HoldUnfinishedWord)
+        {
+            stableCandidate = WordBoundaries.WithoutUnfinishedWord(stableCandidate);
+        }
+
         var stableContent = _formatting.Normalize(GetUnconfirmedSegmentSuffix(stableCandidate));
         var commits = new List<TranscriptCommit>(1);
 
@@ -42,7 +47,9 @@ public abstract class TranscriptCommitPolicyBase : ITranscriptCommitPolicy
             var appendedText = _formatting.Append(_confirmedHistory, stableContent);
             var appendDelta = appendedText[_confirmedHistory.Length..];
             _confirmedHistory = BoundTranscript(appendedText);
-            _segmentConfirmedText = _formatting.Append(_segmentConfirmedText, stableContent);
+            // Anchor on the hypothesis itself. A concatenation of commits would keep words
+            // that were revised meanwhile and never match a later hypothesis again.
+            _segmentConfirmedText = stableCandidate;
 
             if (appendDelta.Length > 0)
             {
@@ -107,12 +114,15 @@ public abstract class TranscriptCommitPolicyBase : ITranscriptCommitPolicy
 
         if (hypothesis.StartsWith(_segmentConfirmedText, StringComparison.OrdinalIgnoreCase))
         {
-            return hypothesis[_segmentConfirmedText.Length..].Trim();
+            // A committed word that keeps growing (cat, cats) counts as revised, like
+            // any other committed word. Its remaining letters are not a word.
+            var start = WordBoundaries.SkipSplitWord(hypothesis, _segmentConfirmedText.Length);
+            return hypothesis[start..].Trim();
         }
 
-        // Committed text cannot be retracted. Anchor on the longest trailing word
-        // sequence that remains in the revision and emit only what follows it.
-        return GetSuffixAfterWordOverlap(_segmentConfirmedText, hypothesis);
+        // Committed text cannot be retracted. Align it with the revision and emit only
+        // what follows it.
+        return GetSuffixAfterAlignment(_segmentConfirmedText, hypothesis);
     }
 
     private void ResetSegment()
@@ -121,35 +131,24 @@ public abstract class TranscriptCommitPolicyBase : ITranscriptCommitPolicy
         _segmentConfirmedText = string.Empty;
     }
 
-    private static string GetSuffixAfterWordOverlap(string committed, string hypothesis)
+    private static string GetSuffixAfterAlignment(string committed, string hypothesis)
     {
         var committedWords = committed.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var hypothesisWords = hypothesis.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var maximumOverlap = Math.Min(committedWords.Length, hypothesisWords.Length);
-        for (var overlap = maximumOverlap; overlap >= 1; overlap--)
-        {
-            var committedStart = committedWords.Length - overlap;
-            for (var hypothesisStart = 0; hypothesisStart + overlap <= hypothesisWords.Length; hypothesisStart++)
-            {
-                var matches = true;
-                for (var index = 0; index < overlap; index++)
-                {
-                    if (!string.Equals(
-                            NormalizeAnchorWord(committedWords[committedStart + index]),
-                            NormalizeAnchorWord(hypothesisWords[hypothesisStart + index]),
-                            StringComparison.OrdinalIgnoreCase))
-                    {
-                        matches = false;
-                        break;
-                    }
-                }
 
-                if (matches)
-                {
-                    return string.Join(' ', hypothesisWords.Skip(hypothesisStart + overlap));
-                }
-            }
+        // A streaming hypothesis holds the whole session, so only the part after the
+        // first difference may be searched. Otherwise a common word that also occurs
+        // earlier would repeat everything spoken since then.
+        var unchanged = 0;
+        while (unchanged < committedWords.Length &&
+               unchanged < hypothesisWords.Length &&
+               WordBoundaries.AreSameWord(committedWords[unchanged], hypothesisWords[unchanged]))
+        {
+            unchanged++;
         }
+
+        committedWords = committedWords[unchanged..];
+        hypothesisWords = hypothesisWords[unchanged..];
 
         // A pasted prefix can itself be corrected (CUDA -> graphics, for example).
         // Align that prefix with the revision; an absent literal anchor must not
@@ -162,8 +161,9 @@ public abstract class TranscriptCommitPolicyBase : ITranscriptCommitPolicy
             current[0] = row;
             for (var column = 1; column <= limit; column++)
             {
-                var substitution = string.Equals(NormalizeAnchorWord(committedWords[row - 1]),
-                    NormalizeAnchorWord(hypothesisWords[column - 1]), StringComparison.OrdinalIgnoreCase) ? 0 : 1;
+                var substitution = WordBoundaries.AreSameWord(
+                    committedWords[row - 1],
+                    hypothesisWords[column - 1]) ? 0 : 1;
                 current[column] = Math.Min(previous[column] + 1,
                     Math.Min(current[column - 1] + 1, previous[column - 1] + substitution));
             }
@@ -177,9 +177,6 @@ public abstract class TranscriptCommitPolicyBase : ITranscriptCommitPolicy
                 boundary = column;
         return string.Join(' ', hypothesisWords.Skip(boundary));
     }
-
-    private static string NormalizeAnchorWord(string word) =>
-        word.Trim(',', '.', ';', ':', '!', '?', '%', '(', ')', '[', ']', '{', '}', '"', '\'');
 
     private static string BoundTranscript(string text)
     {

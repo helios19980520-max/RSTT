@@ -25,7 +25,6 @@ public interface IPerformanceMonitor
     void RecordInjectionAttempt(
         int utf16Length,
         int sendInputCallCount,
-        int queueDepth,
         bool succeeded);
 
     PerformanceSnapshot GetSnapshot();
@@ -74,14 +73,12 @@ public sealed class NullPerformanceMonitor : IPerformanceMonitor
     public void RecordInjectionAttempt(
         int utf16Length,
         int sendInputCallCount,
-        int queueDepth,
         bool succeeded)
     {
     }
 
     public PerformanceSnapshot GetSnapshot() => new(
         DateTimeOffset.UtcNow,
-        0,
         0,
         GC.GetTotalMemory(false),
         GC.CollectionCount(0),

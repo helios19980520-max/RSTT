@@ -1,5 +1,10 @@
 # RSTT production completion report
 
+> Historical report from 2026-07-28 (sherpa-onnx 1.13.4). Automatic typing, which
+> items 1–6 and 20 describe, has since been replaced by
+> [paste on demand](TEXT_INJECTION.md). See [Architecture](ARCHITECTURE.md) for the
+> current design and [open issues](CURRENT_ISSUES.md) for what remains.
+
 Date: 2026-07-28
 
 This report lists the requested 23 evidence items. Verified values were

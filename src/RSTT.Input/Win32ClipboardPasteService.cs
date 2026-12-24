@@ -20,9 +20,8 @@ public sealed class Win32ClipboardPasteService : ITextInjectionService, IDisposa
         ArgumentNullException.ThrowIfNull(request);
         var target = _native.ForegroundWindow;
         var process = _native.GetProcessId(target);
-        TextInjectionResult Result(TextInjectionStatus status, string message, int sent = 0) =>
-            new(status, 4, sent, status == TextInjectionStatus.Success ? request.Text.Length : 0,
-                target, process, 0, message, SendInputCallCount: sent > 0 ? 1 : 0, DeliveryProfile: "Clipboard paste");
+        static TextInjectionResult Result(TextInjectionStatus status, string message, int sent = 0) =>
+            new(status, message, SendInputCallCount: sent > 0 ? 1 : 0);
 
         if (target == 0 || process == 0) return Result(TextInjectionStatus.Unavailable, "No focused application. Text is still pending.");
         if (process == (uint)Environment.ProcessId) return Result(TextInjectionStatus.SelfFocused, "Focus an input in another application, then press the paste shortcut.");

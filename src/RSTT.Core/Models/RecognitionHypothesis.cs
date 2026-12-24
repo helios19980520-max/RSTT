@@ -10,4 +10,5 @@ public sealed record RecognitionHypothesis(
     string Language,
     string EngineId,
     float? Confidence = null,
-    bool CommitPending = false);
+    bool CommitPending = false,
+    bool HoldUnfinishedWord = false);

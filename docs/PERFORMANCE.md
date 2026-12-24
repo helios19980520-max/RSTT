@@ -1,10 +1,9 @@
 # Performance diagnosis and results
 
-> Evidence scope: the ASR/30-minute measurements below were captured before the
-> 2026-07-28 typed-contract, finalization, and injection hardening changes. The
-> current revision passed 85/85 Debug and Release tests and a published-launch
-> smoke test, but its 30-minute performance/commit/injection acceptance run has
-> not yet been repeated. Do not present the older measurements as a fresh run.
+> Historical measurements from July 2026, taken with sherpa-onnx 1.13.4 and before
+> automatic typing was replaced by paste on demand. They have not been repeated for
+> the current version. Newer Parakeet and Nemotron measurements are in the
+> [recognition update](PASTE_AND_RECOGNITION_UPDATE.md).
 
 Measured on 2026-07-28:
 

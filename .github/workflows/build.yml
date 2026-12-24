@@ -1,0 +1,31 @@
+name: Build and test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 8.0.x
+      # Use the .NET 8 SDK even if the machine has newer ones: a newer SDK adds
+      # code-analysis rules, and this project treats warnings as errors.
+      - run: dotnet new globaljson --sdk-version 8.0.100 --roll-forward latestFeature
+      - run: dotnet restore RSTT.sln
+      - run: dotnet build RSTT.sln -c Release --no-restore
+      # Tests that need a real keyboard, clipboard, audio device or graphics card are left out.
+      - run: dotnet test RSTT.sln -c Release --no-build --filter "Category!=WindowsIntegration"
