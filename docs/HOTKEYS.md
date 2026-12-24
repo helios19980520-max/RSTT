@@ -23,7 +23,13 @@ Escape, Cancel, closing the recorder, or switching away cancels recording.
 Reset restores that action's default; Clear unregisters and disables it. Changes
 are saved only after registration succeeds. Keyboard conflicts with Windows or
 other applications and duplicate RSTT bindings keep the previous working binding.
+A saved shortcut that another program holds when RSTT starts stays saved, with the
+reason shown below it. Close the other program and restart RSTT, or record another.
 Other applications' low-level mouse hooks cannot be enumerated for conflicts.
+
+RSTT only takes a middle click from other programs when it can use it: a paste
+shortcut needs recognized text to paste. With MMB+key, a middle click without the
+key is repeated when the button is released, so it still reaches the other program.
 
 Recording suppresses RSTT actions. Injected input is ignored by recorder/mouse
 hooks, and repeated key-down events do not repeatedly trigger an MMB chord.

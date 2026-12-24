@@ -56,7 +56,7 @@ static async Task<int> RunAsync(string[] args)
                 installation.Information.IsInstalled,
                 installation.Information.StatusMessage,
             },
-            new JsonSerializerOptions { WriteIndented = true }));
+            JsonOptions.Report));
         return 0;
     }
     catch (Exception exception)
@@ -81,6 +81,11 @@ static string? OptionalArgument(string[] args, string name)
     }
 
     return null;
+}
+
+internal static class JsonOptions
+{
+    public static readonly JsonSerializerOptions Report = new() { WriteIndented = true };
 }
 
 internal sealed class RunnerAppPaths(string rootDirectory) : IAppPaths

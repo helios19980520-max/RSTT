@@ -5,12 +5,13 @@ RSTT uses an embedded, versioned ASR catalog. Catalog metadata is available offl
 ## Integration states
 
 - **Available** — the engine path, artifacts, validation, load, and activation are implemented.
+- **Preview** — installable and usable, but not yet checked with the full speech set.
 - **Experimental** — descriptor/engine routing exists, but the row remains
   non-actionable until its pinned artifacts and production validation gates pass.
 - **Coming later** — roadmap metadata only. No download or activation command is exposed.
 
-The current catalog has three Available sherpa-onnx models, four non-actionable
-Experimental model-family records, and one Coming-later record. See
+The current catalog has three Available sherpa-onnx models, three Preview models,
+three non-actionable Experimental records, and one Coming-later record. See
 [MODEL_MATRIX.md](MODEL_MATRIX.md).
 
 ## Recommended default

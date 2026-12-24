@@ -17,7 +17,7 @@ public sealed class ClipboardPasteServiceTests
         Assert.True(result.Succeeded);
         Assert.Equal(text, api.Text);
         Assert.Equal(1, api.PasteCalls);
-        Assert.Equal(4, result.SentInputCount);
+        Assert.Equal(1, result.SendInputCallCount);
     }
 
     [Fact]

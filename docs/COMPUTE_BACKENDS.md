@@ -54,7 +54,7 @@ Real packaged CUDA decode passed for:
 
 Current Parakeet and Nemotron source-audio measurements are in the
 [recognition update](PASTE_AND_RECOGNITION_UPDATE.md). Earlier INT8 measurements
-in Performance and Current issues describe the previous runtime/model combination.
+in [Performance](PERFORMANCE.md) describe the previous runtime/model combination.
 
 ## Build and install the Accelerator Pack
 

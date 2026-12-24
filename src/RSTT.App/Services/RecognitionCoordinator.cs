@@ -17,8 +17,12 @@ namespace RSTT.App.Services;
 public sealed partial class RecognitionCoordinator : IAsyncDisposable
 {
     private const int ResultQueueCapacity = 128;
-    private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan UiInterval = TimeSpan.FromMilliseconds(50);
+    // The slowest streaming model decodes in 1.12 s steps; text that has not changed for
+    // longer than that is complete.
+    private static readonly TimeSpan TextSettleTime = TimeSpan.FromSeconds(1.5);
+    // More than the look-ahead of any streaming model and the end-of-segment silence of any other.
+    private static readonly TimeSpan MaximumPauseSilence = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan RepeatedWarningInterval = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan HealthCheckInterval = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan RecognitionStallThreshold = TimeSpan.FromSeconds(5);
@@ -86,6 +90,9 @@ public sealed partial class RecognitionCoordinator : IAsyncDisposable
 
     public bool IsListening => Volatile.Read(ref _isListening);
 
+    /// <summary>How long a stop may drain queued audio before it is cut off.</summary>
+    public TimeSpan StopTimeout { get; init; } = TimeSpan.FromSeconds(10);
+
     public TranscriptionSessionState SessionState
     {
         get
@@ -109,18 +116,37 @@ public sealed partial class RecognitionCoordinator : IAsyncDisposable
             PendingPasteSnapshot batch;
             lock (_transcriptGate)
             {
-                if (_stabilizer.CommitPending() is { } committed) _pendingPaste.Apply(committed);
+                var stillSpeaking = IsListening && Stopwatch.GetElapsedTime(
+                    Interlocked.Read(ref _lastRecognitionTimestamp)) < TextSettleTime;
+                if (_stabilizer.CommitPending(stillSpeaking) is { } committed) _pendingPaste.Apply(committed);
                 batch = _pendingPaste.Snapshot();
+                if (stillSpeaking && batch.Text.Length == 0 && _stabilizer.CommitPending() is { } onlyWord)
+                {
+                    // Nothing else is waiting, so paste what is on screen.
+                    _pendingPaste.Apply(onlyWord);
+                    batch = _pendingPaste.Snapshot();
+                }
             }
 
-            if (batch.Text.Length == 0) return null;
+            var text = PasteFormatting.ForPaste(batch.Text);
+            if (text.Length == 0)
+            {
+                if (batch.Text.Length > 0)
+                {
+                    // Only the punctuation of text that is already pasted was left.
+                    _pendingPaste.Consume(batch.ThroughId);
+                    PublishPendingPaste();
+                }
+
+                return null;
+            }
+
             LogCommitBoundary(_logger, Volatile.Read(ref _generation), batch.ThroughId, 0,
-                batch.Text.Length, ComputeTextHash(batch.Text));
+                text.Length, ComputeTextHash(text));
             var result = await _textInjection.InjectAsync(new InjectionRequest(
                 new SessionGenerationId(Volatile.Read(ref _generation)), batch.ThroughId, 0,
-                batch.Text, DateTimeOffset.UtcNow), cancellationToken).ConfigureAwait(false);
-            _performance.RecordInjectionAttempt(batch.Text.Length, result.SendInputCallCount,
-                result.QueueDepthAtEnqueue, result.Succeeded);
+                text, DateTimeOffset.UtcNow), cancellationToken).ConfigureAwait(false);
+            _performance.RecordInjectionAttempt(text.Length, result.SendInputCallCount, result.Succeeded);
             if (result.Succeeded)
             {
                 _pendingPaste.Consume(batch.ThroughId);
@@ -162,37 +188,30 @@ public sealed partial class RecognitionCoordinator : IAsyncDisposable
 
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
-        TransitionSessionTo(TranscriptionSessionState.LoadingModel);
-        _applicationState.TransitionTo(ApplicationState.ModelLoading, "Loading local speech model…");
+        await _lifecycleLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            TransitionSessionTo(TranscriptionSessionState.LoadingModel);
+            _applicationState.TransitionTo(ApplicationState.ModelLoading, "Loading local speech model…");
             await _speechEngine.InitializeAsync(cancellationToken).ConfigureAwait(false);
             TransitionSessionTo(TranscriptionSessionState.Stopped);
             _applicationState.TransitionTo(ApplicationState.Ready, "Model ready");
         }
-        catch (InvalidOperationException exception)
-        {
-            TransitionSessionTo(TranscriptionSessionState.Stopped);
-            _applicationState.TransitionTo(
-                ApplicationState.ModelMissing,
-                "Install a speech model to begin",
-                exception);
-            LogModelNotReady(_logger, exception.Message);
-        }
         catch (Exception exception)
         {
             TransitionSessionTo(TranscriptionSessionState.Faulted);
-            _applicationState.TransitionTo(
-                ApplicationState.Error,
-                "Speech model could not be loaded.",
-                exception);
-            LogEngineInitializationFailed(_logger, exception);
+            ReportModelFailure(exception);
+        }
+        finally
+        {
+            _lifecycleLock.Release();
         }
     }
 
     public async Task StartAsync(CancellationToken cancellationToken = default)
     {
         await _lifecycleLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        var failureMessage = "The speech engine could not be started.";
         try
         {
             if (IsListening)
@@ -200,23 +219,30 @@ public sealed partial class RecognitionCoordinator : IAsyncDisposable
                 return;
             }
 
-            if (SessionState == TranscriptionSessionState.Faulted)
+            if (_audioWorker is not null || _resultWorker is not null)
             {
-                TransitionSessionTo(TranscriptionSessionState.Starting);
-            }
-            else
-            {
-                TransitionSessionTo(TranscriptionSessionState.Starting);
+                // The previous session failed on its own (audio device lost, engine
+                // error), so nobody has released its workers and capture yet.
+                await StopUnsafeAsync().ConfigureAwait(false);
             }
 
+            TransitionSessionTo(TranscriptionSessionState.Starting);
             if (!_speechEngine.IsReady)
             {
-                TransitionSessionTo(TranscriptionSessionState.Faulted);
+                TransitionSessionTo(TranscriptionSessionState.LoadingModel);
                 _applicationState.TransitionTo(
-                    ApplicationState.ModelMissing,
-                    _speechEngine.ModelInformation.StatusMessage ??
-                    "No local speech model is installed.");
-                return;
+                    ApplicationState.ModelLoading,
+                    "Loading local speech model…");
+                try
+                {
+                    await _speechEngine.InitializeAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception exception)
+                {
+                    TransitionSessionTo(TranscriptionSessionState.Faulted);
+                    ReportModelFailure(exception);
+                    return;
+                }
             }
 
             lock (_transcriptGate) { _stabilizer.Reset(); }
@@ -235,6 +261,7 @@ public sealed partial class RecognitionCoordinator : IAsyncDisposable
             _audioCancellation = new CancellationTokenSource();
             CreateSessionWorkers(generation);
 
+            failureMessage = "Audio capture could not be started.";
             TransitionSessionTo(TranscriptionSessionState.StartingAudio);
             await _audioCapture
                 .StartAsync(_settings.Current.AudioDeviceId, cancellationToken)
@@ -254,7 +281,7 @@ public sealed partial class RecognitionCoordinator : IAsyncDisposable
             TransitionSessionTo(TranscriptionSessionState.Faulted);
             _applicationState.TransitionTo(
                 ApplicationState.Error,
-                "Audio capture could not be started.",
+                failureMessage,
                 exception);
             LogPipelineStartFailed(_logger, exception);
             await StopUnsafeAsync().ConfigureAwait(false);
@@ -288,24 +315,10 @@ public sealed partial class RecognitionCoordinator : IAsyncDisposable
             TransitionSessionTo(TranscriptionSessionState.Stopped);
             _applicationState.TransitionTo(ApplicationState.Ready, "Ready");
         }
-        catch (InvalidOperationException exception)
-        {
-            TransitionSessionTo(TranscriptionSessionState.Faulted);
-            _applicationState.TransitionTo(
-                ApplicationState.ModelMissing,
-                "Install a speech model to begin",
-                exception);
-            LogModelNotReady(_logger, exception.Message);
-            throw;
-        }
         catch (Exception exception)
         {
             TransitionSessionTo(TranscriptionSessionState.Faulted);
-            _applicationState.TransitionTo(
-                ApplicationState.Error,
-                "Speech model could not be loaded.",
-                exception);
-            LogEngineInitializationFailed(_logger, exception);
+            ReportModelFailure(exception);
             throw;
         }
         finally
@@ -465,7 +478,7 @@ public sealed partial class RecognitionCoordinator : IAsyncDisposable
                 ApplicationState.Ready,
                 _speechEngine.IsReady
                     ? "Model ready"
-                    : "No local speech model is installed.");
+                    : "The speech engine will restart when you start listening.");
         }
         finally
         {
@@ -505,8 +518,8 @@ public sealed partial class RecognitionCoordinator : IAsyncDisposable
     {
         try
         {
-            await foreach (var chunk in _audioCapture
-                               .ReadChunksAsync(cancellationToken)
+            await foreach (var chunk in AudioPauseFiller
+                               .ReadAsync(_audioCapture.ReadChunksAsync, MaximumPauseSilence, cancellationToken)
                                .ConfigureAwait(false))
             {
                 Interlocked.Exchange(ref _lastAudioTimestamp, Stopwatch.GetTimestamp());
@@ -539,7 +552,8 @@ public sealed partial class RecognitionCoordinator : IAsyncDisposable
                             "Recovered from a recognition engine error");
                         LogRecognizerRecoverySucceeded(_logger);
                     }
-                    catch (Exception recoveryException)
+                    catch (Exception recoveryException) when (
+                        !cancellationToken.IsCancellationRequested)
                     {
                         throw new AggregateException(
                             "Recognition failed and the single controlled recovery attempt also failed.",
@@ -554,13 +568,20 @@ public sealed partial class RecognitionCoordinator : IAsyncDisposable
         }
         catch (Exception exception)
         {
+            LogWorkerFailed(_logger, exception);
+            if (cancellationToken.IsCancellationRequested)
+            {
+                // Stop already gave up on this worker. Its late failure must not
+                // change the state of whatever session is active now.
+                return;
+            }
+
             Volatile.Write(ref _isListening, false);
             TransitionSessionTo(TranscriptionSessionState.Faulted);
             _applicationState.TransitionTo(
                 ApplicationState.Error,
                 "The audio pipeline stopped unexpectedly.",
                 exception);
-            LogWorkerFailed(_logger, exception);
         }
     }
 
@@ -580,6 +601,7 @@ public sealed partial class RecognitionCoordinator : IAsyncDisposable
 
                 if (envelope.ResetCurrentSegment)
                 {
+                    KeepUnfinishedText();
                     lock (_transcriptGate)
                     {
                         _stabilizer.ResetCurrentSegment();
@@ -621,6 +643,11 @@ public sealed partial class RecognitionCoordinator : IAsyncDisposable
                 lock (_uiGate)
                 {
                     PublishPendingUiUpdateUnsafe();
+                }
+
+                if (_captionHistory.SettlePartial(TextSettleTime))
+                {
+                    PublishPendingPaste();
                 }
 
                 CheckSessionHealth();
@@ -674,8 +701,18 @@ public sealed partial class RecognitionCoordinator : IAsyncDisposable
         TranscriptUpdated?.Invoke(this, update);
     }
 
+    /// <summary>
+    /// Ends the current session from any state and always leaves it Stopped, so a
+    /// failed or slow stop can never block the next start or reload.
+    /// </summary>
     private async Task StopUnsafeAsync()
     {
+        if (SessionState is TranscriptionSessionState.Listening or
+            TranscriptionSessionState.Recovering)
+        {
+            TransitionSessionTo(TranscriptionSessionState.Completing);
+        }
+
         var incompleteStage = "stop WASAPI capture and complete raw audio";
         using var timeout = new CancellationTokenSource(StopTimeout);
         try
@@ -708,9 +745,17 @@ public sealed partial class RecognitionCoordinator : IAsyncDisposable
                 PublishPendingUiUpdateUnsafe();
             }
         }
-        catch (OperationCanceledException) when (timeout.IsCancellationRequested)
+        catch (Exception exception)
         {
-            LogStopTimedOut(_logger, incompleteStage, StopTimeout.TotalSeconds);
+            if (exception is OperationCanceledException && timeout.IsCancellationRequested)
+            {
+                LogStopTimedOut(_logger, incompleteStage, StopTimeout.TotalSeconds);
+            }
+            else
+            {
+                LogStopFailed(_logger, incompleteStage, exception);
+            }
+
             _audioCancellation?.Cancel();
             Interlocked.Exchange(ref _resultWriter, null)?.TryComplete();
             await AwaitPendingTerminalWritesAsync(CancellationToken.None).ConfigureAwait(false);
@@ -736,6 +781,10 @@ public sealed partial class RecognitionCoordinator : IAsyncDisposable
             _audioCancellation = null;
         }
 
+        // Without a final result (engine died or was cut off) the words already on
+        // screen would vanish with the next session.
+        KeepUnfinishedText();
+
         var snapshot = _performance.GetSnapshot();
         LogSessionPerformance(
             _logger,
@@ -751,12 +800,50 @@ public sealed partial class RecognitionCoordinator : IAsyncDisposable
             snapshot.DroppedAudioMilliseconds,
             snapshot.CoalescedUiEvents);
 
-        if (SessionState is TranscriptionSessionState.Completing or
-            TranscriptionSessionState.Stopping or
+        if (SessionState == TranscriptionSessionState.Completing)
+        {
+            TransitionSessionTo(TranscriptionSessionState.Stopping);
+        }
+
+        if (SessionState is TranscriptionSessionState.Stopping or
             TranscriptionSessionState.Faulted)
         {
             TransitionSessionTo(TranscriptionSessionState.Stopped);
         }
+    }
+
+    private void KeepUnfinishedText()
+    {
+        lock (_transcriptGate)
+        {
+            if (_stabilizer.CommitPending() is not { } unfinished)
+            {
+                return;
+            }
+
+            _pendingPaste.Apply(unfinished);
+        }
+
+        PublishPendingPaste();
+    }
+
+    private void ReportModelFailure(Exception exception)
+    {
+        if (!_speechEngine.ModelInformation.IsInstalled)
+        {
+            _applicationState.TransitionTo(
+                ApplicationState.ModelMissing,
+                "Install a speech model to begin",
+                exception);
+            LogModelNotReady(_logger, exception.Message);
+            return;
+        }
+
+        _applicationState.TransitionTo(
+            ApplicationState.Error,
+            "Speech model could not be loaded.",
+            exception);
+        LogEngineInitializationFailed(_logger, exception);
     }
 
     private void OnRecognitionResultAvailable(object? sender, RecognitionHypothesis result)
@@ -995,7 +1082,7 @@ public sealed partial class RecognitionCoordinator : IAsyncDisposable
 
     [LoggerMessage(
         LogLevel.Warning,
-        "Text injection was not completed ({Status}): {Message}")]
+        "Paste was not completed ({Status}): {Message}")]
     private static partial void LogInjectionNotCompleted(
         ILogger logger,
         TextInjectionStatus status,
@@ -1003,7 +1090,7 @@ public sealed partial class RecognitionCoordinator : IAsyncDisposable
 
     [LoggerMessage(
         LogLevel.Debug,
-        "Text injection was suppressed while an RSTT window had focus.")]
+        "Paste was skipped while an RSTT window had focus.")]
     private static partial void LogSelfFocusedInjectionSuppressed(ILogger logger);
 
     [LoggerMessage(
@@ -1083,6 +1170,14 @@ public sealed partial class RecognitionCoordinator : IAsyncDisposable
         ILogger logger,
         string incompleteStage,
         double timeoutSeconds);
+
+    [LoggerMessage(
+        LogLevel.Warning,
+        "Recognition stop failed while attempting to {Stage}; the session was ended anyway.")]
+    private static partial void LogStopFailed(
+        ILogger logger,
+        string stage,
+        Exception exception);
 
     [LoggerMessage(
         LogLevel.Debug,

@@ -67,7 +67,7 @@ static async Task<int> RunAsync(string[] args)
         };
         Console.WriteLine(JsonSerializer.Serialize(
             report,
-            new JsonSerializerOptions { WriteIndented = true }));
+            JsonOptions.Report));
         return string.IsNullOrWhiteSpace(report.Transcription) ? 3 : 0;
     }
     catch (Exception exception)
@@ -279,7 +279,7 @@ static ModelManifest ReadManifest(string directory)
     var path = Path.Combine(directory, "model.json");
     return JsonSerializer.Deserialize<ModelManifest>(
                File.ReadAllText(path),
-               new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+               JsonOptions.Manifest)
            ?? throw new InvalidDataException($"Invalid model manifest: {path}");
 }
 
@@ -335,6 +335,12 @@ static string? OptionalArgument(string[] args, string name)
     }
 
     return null;
+}
+
+internal static class JsonOptions
+{
+    public static readonly JsonSerializerOptions Report = new() { WriteIndented = true };
+    public static readonly JsonSerializerOptions Manifest = new() { PropertyNameCaseInsensitive = true };
 }
 
 internal sealed record ModelManifest(

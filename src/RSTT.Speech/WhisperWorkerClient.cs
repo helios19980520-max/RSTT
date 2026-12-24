@@ -11,6 +11,7 @@ internal sealed class WhisperWorkerClient : IAsyncDisposable
     private readonly NamedPipeClientStream _pipe;
     private long _correlationId;
     private bool _disposed;
+    private volatile bool _abandoned;
 
     private WhisperWorkerClient(
         Process process,
@@ -26,6 +27,9 @@ internal sealed class WhisperWorkerClient : IAsyncDisposable
 
     public ComputeBackend Backend { get; }
     public int ProcessId => _process.Id;
+
+    /// <summary>False once the process has exited or an exchange was cut short.</summary>
+    public bool IsUsable => !_disposed && !_abandoned && !_process.HasExited;
 
     public WorkerHandshakeResponse Handshake { get; }
 
@@ -121,8 +125,7 @@ internal sealed class WhisperWorkerClient : IAsyncDisposable
         CancellationToken cancellationToken)
     {
         var correlation = NextCorrelation();
-        await SpeechWorkerProtocol.WriteAsync(
-            _pipe,
+        _ = await ExchangeAsync(
             SpeechWorkerProtocol.Json(
                 SpeechWorkerMessageType.Load,
                 correlation,
@@ -136,17 +139,14 @@ internal sealed class WhisperWorkerClient : IAsyncDisposable
                     },
                     VadPolicy: vadPolicy)),
             cancellationToken).ConfigureAwait(false);
-        _ = await ReadBatchAsync(correlation, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task WarmupAsync(CancellationToken cancellationToken)
     {
         var correlation = NextCorrelation();
-        await SpeechWorkerProtocol.WriteAsync(
-            _pipe,
+        _ = await ExchangeAsync(
             new SpeechWorkerFrame(SpeechWorkerMessageType.Warmup, correlation, ReadOnlyMemory<byte>.Empty),
             cancellationToken).ConfigureAwait(false);
-        _ = await ReadBatchAsync(correlation, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task StartSessionAsync(
@@ -155,38 +155,32 @@ internal sealed class WhisperWorkerClient : IAsyncDisposable
         CancellationToken cancellationToken)
     {
         var correlation = NextCorrelation();
-        await SpeechWorkerProtocol.WriteAsync(
-            _pipe,
+        _ = await ExchangeAsync(
             SpeechWorkerProtocol.Json(
                 SpeechWorkerMessageType.Start,
                 correlation,
                 new WorkerStartRequest(generation, sequence)),
             cancellationToken).ConfigureAwait(false);
-        _ = await ReadBatchAsync(correlation, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<WorkerBatchResult> ProcessAudioAsync(
         AudioChunk chunk,
         CancellationToken cancellationToken)
     {
-        await SpeechWorkerProtocol.WriteAsync(
-            _pipe,
+        return await ExchangeAsync(
             SpeechWorkerProtocol.Audio(chunk.SequenceNumber, chunk.Samples),
             cancellationToken).ConfigureAwait(false);
-        return await ReadBatchAsync(chunk.SequenceNumber, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<WorkerBatchResult> FinishAsync(CancellationToken cancellationToken)
     {
         var correlation = NextCorrelation();
-        await SpeechWorkerProtocol.WriteAsync(
-            _pipe,
+        return await ExchangeAsync(
             new SpeechWorkerFrame(
                 SpeechWorkerMessageType.Finish,
                 correlation,
                 ReadOnlyMemory<byte>.Empty),
             cancellationToken).ConfigureAwait(false);
-        return await ReadBatchAsync(correlation, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<(WorkerHypothesisResponse Hypothesis, WorkerPerformanceResponse Performance)> DecodeAsync(
@@ -264,7 +258,7 @@ internal sealed class WhisperWorkerClient : IAsyncDisposable
         _disposed = true;
         try
         {
-            if (_pipe.IsConnected)
+            if (!_abandoned && _pipe.IsConnected)
             {
                 var correlation = NextCorrelation();
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
@@ -283,13 +277,15 @@ internal sealed class WhisperWorkerClient : IAsyncDisposable
             }
         }
         catch (Exception exception) when (
-            exception is IOException or OperationCanceledException or ObjectDisposedException)
+            exception is IOException or InvalidDataException or OperationCanceledException or
+                ObjectDisposedException or SpeechWorkerException)
         {
+            _abandoned = true;
         }
         finally
         {
             _pipe.Dispose();
-            if (!_process.WaitForExit(2_000))
+            if (_abandoned || !_process.WaitForExit(2_000))
             {
                 Terminate(_process);
             }
@@ -328,6 +324,37 @@ internal sealed class WhisperWorkerClient : IAsyncDisposable
         return response;
     }
 
+    /// <summary>
+    /// Sends one request and reads its complete response. Requests and responses
+    /// alternate strictly on an unbuffered pipe, so an exchange that is cancelled or
+    /// breaks halfway leaves both sides out of step (or both waiting forever). Such a
+    /// worker is never written to again; the engine replaces it.
+    /// </summary>
+    private async Task<WorkerBatchResult> ExchangeAsync(
+        SpeechWorkerFrame request,
+        CancellationToken cancellationToken)
+    {
+        if (_abandoned)
+        {
+            throw new IOException("The speech worker connection is no longer usable.");
+        }
+
+        try
+        {
+            await SpeechWorkerProtocol
+                .WriteAsync(_pipe, request, cancellationToken)
+                .ConfigureAwait(false);
+            return await ReadBatchAsync(request.CorrelationId, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not SpeechWorkerException)
+        {
+            // A SpeechWorkerException is a complete, in-order fault response.
+            _abandoned = true;
+            throw;
+        }
+    }
+
     private async Task<WorkerBatchResult> ReadBatchAsync(
         long correlation,
         CancellationToken cancellationToken)
@@ -363,8 +390,11 @@ internal sealed class WhisperWorkerClient : IAsyncDisposable
                 case SpeechWorkerMessageType.Fault:
                 {
                     var fault = SpeechWorkerProtocol.DeserializeJson<WorkerFaultResponse>(frame);
-                    throw new InvalidOperationException(
-                        $"Whisper worker failed during {fault.Stage} ({fault.Code}): {fault.Message}");
+                    throw new SpeechWorkerException(
+                        fault.Stage,
+                        fault.Code,
+                        fault.Message,
+                        fault.IsRecoverable);
                 }
                 default:
                     throw new InvalidDataException(

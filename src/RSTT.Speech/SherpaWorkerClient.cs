@@ -6,12 +6,13 @@ using RSTT.Core.Compute;
 
 namespace RSTT.Speech;
 
-internal sealed class SherpaWorkerClient : IAsyncDisposable
+internal sealed class SherpaWorkerClient : ISherpaWorkerClient
 {
     private readonly Process _process;
     private readonly NamedPipeClientStream _pipe;
     private long _correlationId;
     private bool _disposed;
+    private volatile bool _abandoned;
     private readonly SherpaProviderEvidence _providerEvidence;
     private readonly Task _stderrReader;
 
@@ -33,6 +34,9 @@ internal sealed class SherpaWorkerClient : IAsyncDisposable
 
     public ComputeBackend Backend { get; }
     public int ProcessId => _process.Id;
+
+    /// <summary>False once the process has exited or an exchange was cut short.</summary>
+    public bool IsUsable => !_disposed && !_abandoned && !_process.HasExited;
 
     public WorkerHandshakeResponse Handshake { get; }
 
@@ -154,24 +158,20 @@ internal sealed class SherpaWorkerClient : IAsyncDisposable
                     policy.MaximumSegmentMs,
                     policy.Threshold)),
             streamingPolicy ?? RecognitionSchedulingPolicy.Streaming(mode));
-        await SpeechWorkerProtocol.WriteAsync(
-            _pipe,
+        return await ExchangeAsync(
             SpeechWorkerProtocol.Json(SpeechWorkerMessageType.Load, correlation, request),
             cancellationToken).ConfigureAwait(false);
-        return await ReadBatchAsync(correlation, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<WorkerBatchResult> WarmupAsync(CancellationToken cancellationToken)
     {
         var correlation = NextCorrelation();
-        await SpeechWorkerProtocol.WriteAsync(
-            _pipe,
+        var result = await ExchangeAsync(
             new SpeechWorkerFrame(
                 SpeechWorkerMessageType.Warmup,
                 correlation,
                 ReadOnlyMemory<byte>.Empty),
             cancellationToken).ConfigureAwait(false);
-        var result = await ReadBatchAsync(correlation, cancellationToken).ConfigureAwait(false);
         if (Backend == ComputeBackend.Cuda)
         {
             await _providerEvidence.WarmupCompleted.Task.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken).ConfigureAwait(false);
@@ -179,10 +179,9 @@ internal sealed class SherpaWorkerClient : IAsyncDisposable
             if (result.Performance is not { InferenceCount: > 0 })
                 throw new InvalidOperationException("CUDA warmup did not execute inference.");
             correlation = NextCorrelation();
-            await SpeechWorkerProtocol.WriteAsync(_pipe,
+            result = await ExchangeAsync(
                 new SpeechWorkerFrame(SpeechWorkerMessageType.Activate, correlation, ReadOnlyMemory<byte>.Empty),
                 cancellationToken).ConfigureAwait(false);
-            result = await ReadBatchAsync(correlation, cancellationToken).ConfigureAwait(false);
             if (result.Performance is not { InferenceCount: > 0, ExecutionProvider: "cuda" })
                 throw new InvalidOperationException("CUDA activation did not execute inference.");
             result = result with { Performance = result.Performance with { DeviceEvidence = evidence } };
@@ -196,38 +195,32 @@ internal sealed class SherpaWorkerClient : IAsyncDisposable
         CancellationToken cancellationToken)
     {
         var correlation = NextCorrelation();
-        await SpeechWorkerProtocol.WriteAsync(
-            _pipe,
+        _ = await ExchangeAsync(
             SpeechWorkerProtocol.Json(
                 SpeechWorkerMessageType.Start,
                 correlation,
                 new WorkerStartRequest(generation.Value, sequence)),
             cancellationToken).ConfigureAwait(false);
-        _ = await ReadBatchAsync(correlation, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<WorkerBatchResult> ProcessAudioAsync(
         AudioChunk chunk,
         CancellationToken cancellationToken)
     {
-        await SpeechWorkerProtocol.WriteAsync(
-            _pipe,
+        return await ExchangeAsync(
             SpeechWorkerProtocol.Audio(chunk.SequenceNumber, chunk.Samples),
             cancellationToken).ConfigureAwait(false);
-        return await ReadBatchAsync(chunk.SequenceNumber, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<WorkerBatchResult> FinishAsync(CancellationToken cancellationToken)
     {
         var correlation = NextCorrelation();
-        await SpeechWorkerProtocol.WriteAsync(
-            _pipe,
+        return await ExchangeAsync(
             new SpeechWorkerFrame(
                 SpeechWorkerMessageType.Finish,
                 correlation,
                 ReadOnlyMemory<byte>.Empty),
             cancellationToken).ConfigureAwait(false);
-        return await ReadBatchAsync(correlation, cancellationToken).ConfigureAwait(false);
     }
 
     public async ValueTask DisposeAsync()
@@ -240,7 +233,7 @@ internal sealed class SherpaWorkerClient : IAsyncDisposable
         _disposed = true;
         try
         {
-            if (_pipe.IsConnected)
+            if (!_abandoned && _pipe.IsConnected)
             {
                 var correlation = NextCorrelation();
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
@@ -255,13 +248,15 @@ internal sealed class SherpaWorkerClient : IAsyncDisposable
             }
         }
         catch (Exception exception) when (
-            exception is IOException or OperationCanceledException or ObjectDisposedException)
+            exception is IOException or InvalidDataException or OperationCanceledException or
+                ObjectDisposedException or SpeechWorkerException)
         {
+            _abandoned = true;
         }
         finally
         {
             _pipe.Dispose();
-            if (!_process.WaitForExit(3_000))
+            if (_abandoned || !_process.WaitForExit(3_000))
             {
                 Terminate(_process);
             }
@@ -269,6 +264,37 @@ internal sealed class SherpaWorkerClient : IAsyncDisposable
             await _stderrReader.ConfigureAwait(false);
 
             _process.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Sends one request and reads its complete response. Requests and responses
+    /// alternate strictly on an unbuffered pipe, so an exchange that is cancelled or
+    /// breaks halfway leaves both sides out of step (or both waiting forever). Such a
+    /// worker is never written to again; the engine replaces it.
+    /// </summary>
+    private async Task<WorkerBatchResult> ExchangeAsync(
+        SpeechWorkerFrame request,
+        CancellationToken cancellationToken)
+    {
+        if (_abandoned)
+        {
+            throw new IOException("The speech worker connection is no longer usable.");
+        }
+
+        try
+        {
+            await SpeechWorkerProtocol
+                .WriteAsync(_pipe, request, cancellationToken)
+                .ConfigureAwait(false);
+            return await ReadBatchAsync(request.CorrelationId, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not SpeechWorkerException)
+        {
+            // A SpeechWorkerException is a complete, in-order fault response.
+            _abandoned = true;
+            throw;
         }
     }
 

@@ -2,6 +2,5 @@
   <PropertyGroup><TargetFramework>net8.0-windows</TargetFramework></PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\RSTT.Core\RSTT.Core.csproj" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
   </ItemGroup>
 </Project>

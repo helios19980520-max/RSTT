@@ -35,8 +35,12 @@ public sealed class TranscriptStabilizer
 
     // A manual paste freezes the visible hypothesis, but retains the stream's
     // prefix anchor so later revisions/finalization cannot emit it a second time.
-    public TranscriptUpdate? CommitPending() => _lastHypothesis is { } hypothesis
-        ? _commitPolicy.Process(hypothesis with { CommitPending = true }, _formatting.Normalize(hypothesis.Text))
+    // While speech is still arriving its last word may be incomplete, so the caller can
+    // leave that word pending for the next paste.
+    public TranscriptUpdate? CommitPending(bool holdUnfinishedWord = false) => _lastHypothesis is { } hypothesis
+        ? _commitPolicy.Process(
+            hypothesis with { CommitPending = true, HoldUnfinishedWord = holdUnfinishedWord },
+            _formatting.Normalize(hypothesis.Text))
         : null;
 
     /// <summary>

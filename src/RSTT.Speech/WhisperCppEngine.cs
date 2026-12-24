@@ -40,7 +40,7 @@ public sealed partial class WhisperCppEngine : ISpeechRecognitionEngine
         ModelInformation = models.GetSelectedModel();
     }
 
-    public bool IsReady => _worker is not null;
+    public bool IsReady => _worker is { IsUsable: true };
 
     public ModelInformation ModelInformation { get; private set; }
 
@@ -52,8 +52,9 @@ public sealed partial class WhisperCppEngine : ISpeechRecognitionEngine
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (_worker is null)
+            if (!IsReady)
             {
+                await DisposeWorkerUnsafeAsync().ConfigureAwait(false);
                 await LoadUnsafeAsync(cancellationToken).ConfigureAwait(false);
             }
         }
@@ -158,7 +159,30 @@ public sealed partial class WhisperCppEngine : ISpeechRecognitionEngine
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            await FinishSessionUnsafeAsync(cancellationToken).ConfigureAwait(false);
+            if (_worker is null)
+            {
+                return;
+            }
+
+            if (IsReady)
+            {
+                try
+                {
+                    await FinishSessionUnsafeAsync(cancellationToken).ConfigureAwait(false);
+                    return;
+                }
+                catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+                {
+                    LogWorkerUnusable(_logger, exception);
+                }
+            }
+
+            // The worker process died or its pipe is out of step. Nothing sent to it
+            // can succeed again, so a clean recognizer means a new process.
+            var started = _started;
+            await DisposeWorkerUnsafeAsync().ConfigureAwait(false);
+            await LoadUnsafeAsync(cancellationToken).ConfigureAwait(false);
+            _started = started;
         }
         finally
         {
@@ -387,10 +411,10 @@ public sealed partial class WhisperCppEngine : ISpeechRecognitionEngine
         _started = false;
         _workerSessionStarted = false;
         _cudaActive = false;
-        if (_worker is not null)
+        if (_worker is { } worker)
         {
-            await _worker.DisposeAsync().ConfigureAwait(false);
             _worker = null;
+            await worker.DisposeAsync().ConfigureAwait(false);
         }
     }
 
@@ -416,6 +440,11 @@ public sealed partial class WhisperCppEngine : ISpeechRecognitionEngine
             ? path
             : throw new InvalidOperationException(
                 $"The selected Whisper model is missing its required '{key}' artifact.");
+
+    [LoggerMessage(
+        LogLevel.Warning,
+        "The Whisper worker could not finish its session and is being restarted.")]
+    private static partial void LogWorkerUnusable(ILogger logger, Exception exception);
 
     [LoggerMessage(
         LogLevel.Information,
