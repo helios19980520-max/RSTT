@@ -139,8 +139,8 @@ pasted or cleared.
 - writes the manifest last; and
 - promotes the completed directory without exposing a partially valid model.
 
-“Use now” selects and warms the active model without changing the persisted
-default. “Set default” is a distinct operation. A listening-time switch confirms
+“Use this model” selects and warms the active model without changing the persisted
+default. “Start with this model” is a distinct operation. A listening-time switch confirms
 with the user, completes the controlled stop/flush, loads the new engine through
 `ISpeechEngineFactory`, and restarts only after load succeeds. The active
 recognizer is unloaded before active files are deleted or replaced.

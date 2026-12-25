@@ -1,0 +1,63 @@
+<UserControl x:Class="RSTT.App.Views.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:RSTT.App.Infrastructure"
+             xmlns:vm="clr-namespace:RSTT.App.ViewModels">
+    <ScrollViewer Style="{StaticResource PageScroller}">
+        <Grid Margin="26,22,26,26">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Style="{StaticResource PageColumn}" />
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+                <TextBlock Text="Settings" Style="{StaticResource PageTitle}" Margin="0,0,0,18" />
+                <TextBlock Text="General" Style="{StaticResource SectionTitle}" Margin="2,0,0,10" />
+                <Border Style="{StaticResource Card}" Margin="0,0,0,22">
+                    <StackPanel>
+                        <CheckBox Style="{StaticResource Switch}" Content="Listen as soon as RSTT opens" infra:Ui.Description="Starts recognizing speech without pressing Start listening." IsChecked="{Binding AutoStartListening}" />
+                        <Separator Style="{StaticResource RowLine}" Margin="0,11" />
+                        <CheckBox Style="{StaticResource Switch}" Content="Open in the background" infra:Ui.Description="RSTT starts hidden next to the clock." IsChecked="{Binding StartMinimized}" />
+                        <Separator Style="{StaticResource RowLine}" Margin="0,11" />
+                        <CheckBox Style="{StaticResource Switch}" Content="Keep running when the window is closed" infra:Ui.Description="Shortcuts and captions keep working. Exit RSTT from its icon next to the clock." IsChecked="{Binding MinimizeToTray}" />
+                    </StackPanel>
+                </Border>
+                <TextBlock Text="Speech recognition" Style="{StaticResource SectionTitle}" Margin="2,0,0,10" />
+                <Border Style="{StaticResource Card}" Margin="0,0,0,22">
+                    <StackPanel>
+                        <HeaderedContentControl Style="{StaticResource SettingRow}" Header="Language" infra:Ui.Description="For models that know several languages. English models ignore it.">
+                            <ComboBox Width="220" ItemsSource="{Binding RecognitionLanguages}" DisplayMemberPath="Name" SelectedValuePath="Value" SelectedValue="{Binding DefaultLanguage}" AutomationProperties.Name="Language" />
+                        </HeaderedContentControl>
+                        <Separator Style="{StaticResource RowLine}" Margin="0,11" />
+                        <HeaderedContentControl Style="{StaticResource SettingRow}" Header="Priority" infra:Ui.Description="What matters more: quick text, accurate text or a quiet PC.">
+                            <ComboBox Width="220" ItemsSource="{Binding RecognitionModes}" DisplayMemberPath="Name" SelectedValuePath="Value" SelectedValue="{Binding RecognitionMode}" AutomationProperties.Name="Priority" />
+                        </HeaderedContentControl>
+                    </StackPanel>
+                </Border>
+                <TextBlock Text="Files" Style="{StaticResource SectionTitle}" Margin="2,0,0,10" />
+                <Border Style="{StaticResource Card}" Margin="0,0,0,22">
+                    <StackPanel>
+                        <HeaderedContentControl Style="{StaticResource SettingRow}" Header="Speech models" infra:Ui.Description="Downloaded models, kept until you delete them.">
+                            <Button Style="{StaticResource SecondaryButton}" Content="Open" infra:Ui.Icon="&#xE838;" Command="{Binding OpenModelsFolderCommand}" AutomationProperties.Name="Open speech models" />
+                        </HeaderedContentControl>
+                        <Separator Style="{StaticResource RowLine}" Margin="0,11" />
+                        <HeaderedContentControl Style="{StaticResource SettingRow}" Header="Logs" infra:Ui.Description="Technical notes for finding problems. They never contain recognized text.">
+                            <Button Style="{StaticResource SecondaryButton}" Content="Open" infra:Ui.Icon="&#xE838;" Command="{Binding OpenLogsFolderCommand}" AutomationProperties.Name="Open logs" />
+                        </HeaderedContentControl>
+                    </StackPanel>
+                </Border>
+                <TextBlock Text="About" Style="{StaticResource SectionTitle}" Margin="2,0,0,10" />
+                <Border Style="{StaticResource Card}" Margin="0,0,0,0">
+                    <StackPanel>
+                        <DockPanel>
+                            <Image DockPanel.Dock="Left" Source="{StaticResource BrandMark}" Height="38" Margin="0,0,18,0" />
+                            <Button DockPanel.Dock="Right" Style="{StaticResource DangerButton}" Content="Restore defaults…" Command="{Binding ResetSettingsCommand}" VerticalAlignment="Center" />
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock FontWeight="SemiBold"><Run Text="RSTT" /> <Run Text="{Binding Source={x:Static vm:MainViewModel.VersionText}, Mode=OneWay}" /></TextBlock>
+                                <TextBlock Style="{StaticResource Caption}" Margin="0,2,0,0" Text="Recognizes speech on this PC. Audio and text are never uploaded." />
+                            </StackPanel>
+                        </DockPanel>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </Grid>
+    </ScrollViewer>
+</UserControl>

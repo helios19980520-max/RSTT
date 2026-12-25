@@ -84,7 +84,7 @@ writes to the global CUDA installation.
 
 ## Diagnostics and remediation
 
-Settings → Diagnostics shows:
+The self-test on the Performance page shows:
 
 1. System and Microsoft VC++ runtime;
 2. physical GPU, vendor/device ID, dedicated memory;

@@ -27,7 +27,7 @@ This matrix describes the RSTT integration, not every capability of the upstream
   have real-audio CPU/CUDA evidence, but remain Preview until the full
   multilingual/accented/quiet/no-trailing-silence corpus gate passes.
 - Experimental and coming-later entries have no artifacts, install directory,
-  download, **Use now**, or default action.
+  download, **Use this model**, or default action.
 
 ## Source and revision policy
 

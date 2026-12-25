@@ -1,0 +1,37 @@
+<UserControl x:Class="RSTT.App.Views.HistoryView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:RSTT.App.Infrastructure">
+    <DockPanel Margin="26,22,0,0">
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,26,18">
+            <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Command="{Binding ClearHistoryCommand}" Content="Clear" infra:Ui.Icon="&#xE74D;" VerticalAlignment="Center" />
+            <StackPanel>
+                <TextBlock Text="History" Style="{StaticResource PageTitle}" />
+                <TextBlock Text="What you pasted since RSTT opened. It is never saved, and is gone when RSTT closes." Style="{StaticResource Body}" Margin="0,3,0,0" />
+            </StackPanel>
+        </DockPanel>
+        <Grid>
+            <ScrollViewer Style="{StaticResource PageScroller}">
+                <ItemsControl ItemsSource="{Binding PastedTexts}" Focusable="False" Margin="0,0,26,14">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Style="{StaticResource Card}" Margin="0,0,0,10" Padding="18,12,10,13">
+                                <DockPanel>
+                                    <TextBlock Text="{Binding Time}" Width="56" FontSize="12" Foreground="{StaticResource MutedText}" Margin="0,9,0,0" VerticalAlignment="Top" Typography.NumeralAlignment="Tabular" />
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="Copy" infra:Ui.Icon="&#xE8C8;" VerticalAlignment="Top" Margin="12,0,0,0"
+                                            Command="{Binding DataContext.CopyPastedTextCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                                    <TextBlock Text="{Binding Text}" FontSize="14" LineHeight="21" TextWrapping="Wrap" Margin="0,6,0,0" />
+                                </DockPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="400" Visibility="{Binding PastedTexts.Count, Converter={StaticResource EmptyToCollapsed}, ConverterParameter=empty}">
+                <TextBlock Text="&#xE81C;" Style="{StaticResource IconGlyph}" FontSize="28" Foreground="{StaticResource MutedText}" HorizontalAlignment="Center" />
+                <TextBlock Text="Nothing pasted yet" Style="{StaticResource SectionTitle}" HorizontalAlignment="Center" Margin="0,14,0,0" />
+                <TextBlock Style="{StaticResource Body}" TextAlignment="Center" Margin="0,5,0,0" Text="Text that you paste with RSTT appears here, so you can copy it again." />
+            </StackPanel>
+        </Grid>
+    </DockPanel>
+</UserControl>

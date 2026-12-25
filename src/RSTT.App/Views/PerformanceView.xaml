@@ -1,0 +1,136 @@
+<UserControl x:Class="RSTT.App.Views.PerformanceView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:RSTT.App.Infrastructure">
+    <ScrollViewer Style="{StaticResource PageScroller}">
+        <Grid Margin="26,22,26,26">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Style="{StaticResource PageColumn}" />
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+                <TextBlock Text="Performance" Style="{StaticResource PageTitle}" />
+                <TextBlock Text="How well this PC keeps up with speech." Style="{StaticResource Body}" Margin="0,3,0,18" />
+                <Border Style="{StaticResource Card}" Background="{StaticResource WarningSurface}" BorderBrush="{StaticResource WarningOutline}" Padding="16,12" Margin="0,0,0,14"
+                        Visibility="{Binding MissedAudioText, Converter={StaticResource EmptyToCollapsed}}">
+                    <DockPanel>
+                        <TextBlock Text="&#xE7BA;" Style="{StaticResource IconGlyph}" Foreground="{StaticResource Warning}" Margin="0,0,11,0" />
+                        <TextBlock Text="{Binding MissedAudioText}" Style="{StaticResource Body}" Foreground="{StaticResource PrimaryText}" />
+                    </DockPanel>
+                </Border>
+                <UniformGrid Columns="5" Margin="0,0,-12,14">
+                    <Border Style="{StaticResource Card}" Margin="0,0,12,0" Padding="16,14">
+                        <StackPanel>
+                            <TextBlock Text="Speed" Style="{StaticResource Caption}" />
+                            <TextBlock Text="{Binding SpeedText}" FontFamily="{StaticResource DisplayFont}" FontSize="25" FontWeight="SemiBold" Margin="0,3,0,3" />
+                            <TextBlock Text="of real time" Style="{StaticResource Caption}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Margin="0,0,12,0" Padding="16,14">
+                        <StackPanel>
+                            <TextBlock Text="Time per step" Style="{StaticResource Caption}" />
+                            <TextBlock Text="{Binding DecodeTimeText}" FontFamily="{StaticResource DisplayFont}" FontSize="25" FontWeight="SemiBold" Margin="0,3,0,3" />
+                            <TextBlock Text="{Binding DecodeTimeDetail}" Style="{StaticResource Caption}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Margin="0,0,12,0" Padding="16,14">
+                        <StackPanel>
+                            <TextBlock Text="Audio waiting" Style="{StaticResource Caption}" />
+                            <TextBlock Text="{Binding AudioWaitingText}" FontFamily="{StaticResource DisplayFont}" FontSize="25" FontWeight="SemiBold" Margin="0,3,0,3" />
+                            <TextBlock Text="Near zero is best" Style="{StaticResource Caption}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Margin="0,0,12,0" Padding="16,14">
+                        <StackPanel>
+                            <TextBlock Text="Processor" Style="{StaticResource Caption}" />
+                            <TextBlock Text="{Binding CpuText}" FontFamily="{StaticResource DisplayFont}" FontSize="25" FontWeight="SemiBold" Margin="0,3,0,3" />
+                            <TextBlock Text="Used by RSTT" Style="{StaticResource Caption}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Margin="0,0,12,0" Padding="16,14">
+                        <StackPanel>
+                            <TextBlock Text="Memory" Style="{StaticResource Caption}" />
+                            <TextBlock Text="{Binding MemoryText}" FontFamily="{StaticResource DisplayFont}" FontSize="25" FontWeight="SemiBold" Margin="0,3,0,3" />
+                            <TextBlock Text="Used by RSTT" Style="{StaticResource Caption}" />
+                        </StackPanel>
+                    </Border>
+                </UniformGrid>
+
+                <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                    <StackPanel>
+                        <HeaderedContentControl Style="{StaticResource SettingRow}" Header="Recognize speech on"
+                                                infra:Ui.Description="Auto uses an NVIDIA graphics card when it is ready, and the CPU otherwise.">
+                            <ListBox Style="{StaticResource Segments}" ItemsSource="{Binding ComputeBackends}" DisplayMemberPath="Name" SelectedValuePath="Value" SelectedValue="{Binding ComputeBackend}" AutomationProperties.Name="Processor" />
+                        </HeaderedContentControl>
+                        <Separator Style="{StaticResource RowLine}" />
+                        <DockPanel>
+                            <TextBlock Text="&#xE950;" Style="{StaticResource IconGlyph}" Margin="0,0,12,0" />
+                            <StackPanel>
+                                <TextBlock><Run Text="Now:" Foreground="{StaticResource MutedText}" /> <Run Text="{Binding ActiveRuntimeLabel, Mode=OneWay}" FontWeight="SemiBold" /></TextBlock>
+                                <TextBlock Text="{Binding ComputeStatus}" Style="{StaticResource Caption}" Margin="0,2,0,0" />
+                            </StackPanel>
+                        </DockPanel>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="18,0,0,0">
+                                <Button Style="{StaticResource IconButton}" Command="{Binding CopyDiagnosticsCommand}" Content="Copy report" infra:Ui.Icon="&#xE8C8;" Margin="0,0,8,0"
+                                        Visibility="{Binding DiagnosticsText, Converter={StaticResource EmptyToCollapsed}}" />
+                                <Button Style="{StaticResource PrimaryButton}" Command="{Binding RunDiagnosticsCommand}" Content="{Binding RunDiagnosticsText}" infra:Ui.Icon="&#xE9D5;" />
+                            </StackPanel>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="Self-test" Style="{StaticResource SectionTitle}" />
+                                <TextBlock Style="{StaticResource Caption}" Margin="0,2,0,0" Text="Checks your graphics card and recognizes a short sample. The report never contains your text." />
+                            </StackPanel>
+                        </DockPanel>
+                        <StackPanel Visibility="{Binding DiagnosticsText, Converter={StaticResource EmptyToCollapsed}}">
+                            <Separator Style="{StaticResource RowLine}" Margin="0,16,0,6" />
+                            <ItemsControl ItemsSource="{Binding ComputeDiagnostics}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="28" />
+                                                <ColumnDefinition Width="176" />
+                                                <ColumnDefinition Width="96" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{Binding Glyph}" FontSize="14" VerticalAlignment="Top" Margin="0,1,0,0">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock" BasedOn="{StaticResource IconGlyph}">
+                                                        <Setter Property="Foreground" Value="{StaticResource Danger}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Tone}" Value="Good"><Setter Property="Foreground" Value="{StaticResource Success}" /></DataTrigger>
+                                                            <DataTrigger Binding="{Binding Tone}" Value="Neutral"><Setter Property="Foreground" Value="{StaticResource MutedText}" /></DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                            <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                            <TextBlock Grid.Column="2" Text="{Binding State}" Foreground="{StaticResource SecondaryText}" />
+                                            <StackPanel Grid.Column="3">
+                                                <TextBlock Text="{Binding Status}" Style="{StaticResource Caption}" Foreground="{StaticResource SecondaryText}" />
+                                                <TextBlock Text="{Binding VersionText}" Style="{StaticResource Caption}" Visibility="{Binding VersionText, Converter={StaticResource EmptyToCollapsed}}" />
+                                                <TextBlock Text="{Binding DetectedPath}" Style="{StaticResource Caption}" Visibility="{Binding DetectedPath, Converter={StaticResource EmptyToCollapsed}}" />
+                                            </StackPanel>
+                                            <Button Grid.Column="4" Style="{StaticResource SecondaryButton}" Content="Get it" infra:Ui.Icon="&#xE8A7;" MinHeight="28" Margin="14,0,0,0" VerticalAlignment="Top"
+                                                    Command="{Binding DataContext.OpenLinkCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding RemediationUrl}"
+                                                    Visibility="{Binding CanFix, Converter={StaticResource BoolToVisibility}}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Expander Header="Full report" Margin="0,12,0,0">
+                                <TextBox Text="{Binding DiagnosticsText, Mode=OneWay}" IsReadOnly="True" FontFamily="{StaticResource MonoFont}" FontSize="12" TextWrapping="Wrap"
+                                         Padding="12,10" VerticalContentAlignment="Top" AutomationProperties.Name="Full report" />
+                            </Expander>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </Grid>
+    </ScrollViewer>
+</UserControl>

@@ -3,11 +3,11 @@
 | Default | Action |
 | --- | --- |
 | Ctrl+Alt+R | Start/stop listening |
-| MMB | Paste Recognized Sentences |
-| Ctrl+Alt+C | Toggle captions |
+| MMB | Paste recognized text |
+| Ctrl+Alt+C | Show/hide captions |
 
-In Settings, click **Record Shortcut**, physically press the combination, release
-it, and click **Confirm**. Single letters, digits, punctuation, and numpad keys
+On the Shortcuts page, click **Change**, physically press the combination, release
+it, and click **Save**. Single letters, digits, punctuation, and numpad keys
 work with or without modifiers: for example `K`, `9`, `[`, `\`, and `NumPadAdd`
 (the numpad `+` key). MMB alone, modifier+MMB, and MMB+key also work. Hold MMB
 before pressing the accompanying key. Left/right mouse clicks stay available
@@ -20,7 +20,8 @@ codes such as `VK_6B` and `VK_DC` are also accepted and shown as `NumPadAdd` and
 `\`. The codes follow [Windows virtual-key definitions](https://learn.microsoft.com/en-us/windows/win32/inputdev/virtual-key-codes).
 
 Escape, Cancel, closing the recorder, or switching away cancels recording.
-Reset restores that action's default; Clear unregisters and disables it. Changes
+In the **…** menu, **Reset to default** restores the original shortcut and **Turn off**
+unregisters and disables it. Changes
 are saved only after registration succeeds. Keyboard conflicts with Windows or
 other applications and duplicate RSTT bindings keep the previous working binding.
 A saved shortcut that another program holds when RSTT starts stays saved, with the

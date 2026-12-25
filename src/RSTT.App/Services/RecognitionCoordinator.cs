@@ -106,6 +106,9 @@ public sealed partial class RecognitionCoordinator : IAsyncDisposable
 
     public event EventHandler<TranscriptUpdate>? TranscriptUpdated;
 
+    /// <summary>Raised with the text that was pasted into another program.</summary>
+    public event EventHandler<string>? TextPasted;
+
     public PendingPasteSnapshot PendingPaste => _pendingPaste.Snapshot();
 
     public async Task<TextInjectionResult?> PastePendingAsync(CancellationToken cancellationToken = default)
@@ -151,6 +154,7 @@ public sealed partial class RecognitionCoordinator : IAsyncDisposable
             {
                 _pendingPaste.Consume(batch.ThroughId);
                 _performance.RecordInjection();
+                TextPasted?.Invoke(this, text.Trim());
             }
             else if (result.Status == TextInjectionStatus.SelfFocused)
             {

@@ -1,0 +1,54 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Surfaces, from the back to the front -->
+    <SolidColorBrush x:Key="WindowBackground" Color="#0B1120" />
+    <SolidColorBrush x:Key="ChromeBackground" Color="#0E1626" />
+    <SolidColorBrush x:Key="CardBackground" Color="#131D30" />
+    <SolidColorBrush x:Key="WellBackground" Color="#0D1525" />
+    <SolidColorBrush x:Key="ControlBackground" Color="#1B273D" />
+    <SolidColorBrush x:Key="PopupBackground" Color="#18233A" />
+    <SolidColorBrush x:Key="Outline" Color="#22304A" />
+    <SolidColorBrush x:Key="OutlineStrong" Color="#34456A" />
+
+    <!-- Text -->
+    <SolidColorBrush x:Key="PrimaryText" Color="#F8FAFC" />
+    <SolidColorBrush x:Key="SecondaryText" Color="#C3CEDE" />
+    <SolidColorBrush x:Key="MutedText" Color="#8FA0B8" />
+    <SolidColorBrush x:Key="LiveText" Color="#8ADCEE" />
+
+    <!-- Brand and state -->
+    <SolidColorBrush x:Key="Accent" Color="#22D3EE" />
+    <SolidColorBrush x:Key="AccentSurface" Color="#123244" />
+    <SolidColorBrush x:Key="AccentOutline" Color="#1F6478" />
+    <SolidColorBrush x:Key="Success" Color="#4ADE9B" />
+    <SolidColorBrush x:Key="SuccessSurface" Color="#11332F" />
+    <SolidColorBrush x:Key="SuccessOutline" Color="#23675A" />
+    <SolidColorBrush x:Key="Warning" Color="#FBBF24" />
+    <SolidColorBrush x:Key="WarningSurface" Color="#33290F" />
+    <SolidColorBrush x:Key="WarningOutline" Color="#6E5717" />
+    <SolidColorBrush x:Key="Danger" Color="#FB8A93" />
+    <SolidColorBrush x:Key="DangerSurface" Color="#351B28" />
+    <SolidColorBrush x:Key="DangerOutline" Color="#7A3547" />
+
+    <!-- Bright enough for shapes; the deeper one keeps white text readable. -->
+    <LinearGradientBrush x:Key="BrandGradient" StartPoint="0,0" EndPoint="1,0">
+        <GradientStop Offset="0" Color="#06B6D4" />
+        <GradientStop Offset="0.5" Color="#3B82F6" />
+        <GradientStop Offset="1" Color="#6366F1" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="BrandSurface" StartPoint="0,0" EndPoint="1,0.4">
+        <GradientStop Offset="0" Color="#0E7F9E" />
+        <GradientStop Offset="0.55" Color="#2563EB" />
+        <GradientStop Offset="1" Color="#4F46E5" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="WaveGradient" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Offset="0" Color="#22D3EE" />
+        <GradientStop Offset="1" Color="#6366F1" />
+    </LinearGradientBrush>
+
+    <FontFamily x:Key="TextFont">Segoe UI Variable Text, Segoe UI</FontFamily>
+    <FontFamily x:Key="DisplayFont">Segoe UI Variable Display, Segoe UI</FontFamily>
+    <FontFamily x:Key="MonoFont">Cascadia Mono, Consolas</FontFamily>
+    <!-- Windows 10 has the older icon font; both use the same codes. -->
+    <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+</ResourceDictionary>

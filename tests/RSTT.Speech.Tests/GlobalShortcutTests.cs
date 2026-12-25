@@ -2,8 +2,6 @@ using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Controls;
 using System.Reflection;
-using System.Windows.Markup;
-using System.Xml.Linq;
 using Microsoft.Extensions.Logging.Abstractions;
 using RSTT.App.Services;
 using Xunit;
@@ -27,19 +25,8 @@ public sealed class GlobalShortcutTests
         ("Ctrl+VK_6B", "Ctrl+NumPadAdd"),
     ];
     [Fact]
-    public Task ConfirmClosesTheRealRecorderWithoutClosingAgainOnDeactivation() => RunSta(() =>
+    public Task ConfirmClosesTheRealRecorderWithoutClosingAgainOnDeactivation() => TestApplication.RunAsync(() =>
     {
-        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-        var root = new DirectoryInfo(TestRepository.AppWorkerRoot);
-        while (!File.Exists(Path.Combine(root.FullName, "RSTT.sln"))) root = root.Parent!;
-        var source = XDocument.Load(Path.Combine(root.FullName, "src/RSTT.App/App.xaml"));
-        XNamespace ns = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
-        var resources = new XElement(ns + "ResourceDictionary",
-            new XAttribute(XNamespace.Xmlns + "x", "http://schemas.microsoft.com/winfx/2006/xaml"),
-            new XAttribute(XNamespace.Xmlns + "infra", "clr-namespace:RSTT.App.Infrastructure;assembly=RSTT.App"),
-            source.Root!.Element(ns + "Application.Resources")!.Elements());
-        app.Resources = (ResourceDictionary)XamlReader.Parse(resources.ToString().Replace(
-            "clr-namespace:RSTT.App.Infrastructure\"", "clr-namespace:RSTT.App.Infrastructure;assembly=RSTT.App\"", StringComparison.Ordinal));
         var owner = new Window { Left = -10000, Top = -10000, Width = 100, Height = 100, ShowInTaskbar = false, ShowActivated = false };
         using var shortcuts = new GlobalHotkeyManager(owner, NullLogger<GlobalHotkeyManager>.Instance);
         _ = new WindowInteropHelper(owner).EnsureHandle();
@@ -67,7 +54,7 @@ public sealed class GlobalShortcutTests
                 Assert.False(shortcuts.IsRecording);
             }
         }
-        finally { owner.Close(); app.Shutdown(); }
+        finally { owner.Close(); }
     });
 
     [Fact]

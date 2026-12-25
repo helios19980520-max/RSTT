@@ -26,7 +26,7 @@ If the user scrolls materially above the bottom, auto-follow pauses and **Jump t
 The overlay has three interaction states:
 
 - **Locked** — no drag or resize; toolbar actions remain available on hover.
-- **Unlocked** — drag from the surface/toolbar and resize from Windows window edges/corners.
+- **Unlocked** — drag from the surface/toolbar and resize from the edges and corners. An outline and a hint show this state.
 - **Hidden** — recognition and caption state continue; `Ctrl+Alt+C` shows the current state again.
 
 Bounds, width, height, lock state, opacity, font size, line spacing, maximum visible lines, topmost, and status visibility persist in settings.
@@ -46,22 +46,23 @@ It does not activate itself for normal show/update operations and does not toggl
 
 ## Visual behavior
 
-Final text uses the primary caption color. The current partial uses a quieter color to communicate that it may revise. The toolbar appears on hover and includes listening status, font controls, lock/unlock, and close. The surface uses a restrained dark translucent background without continuous blur or animation.
+Settled words are white; words that may still be revised are light blue and italic. The toolbar appears on hover and includes font controls, lock/unlock, settings, and close. Only the dark background is translucent, so the text stays fully readable at every background strength. There is no continuous blur or animation.
 
 ## Performance
 
-Recognition can generate internal hypotheses faster than a person needs them rendered. Final updates publish immediately; partial UI updates are coalesced to a 50 ms interval (20 Hz maximum). Auto-scroll is scheduled on the WPF dispatcher after layout. Old caption objects are removed rather than hidden indefinitely.
+Recognition can generate internal hypotheses faster than a person needs them rendered. Final updates publish immediately; partial UI updates are coalesced to a 50 ms interval (20 Hz maximum). Auto-scroll is scheduled on the WPF dispatcher after layout. Old caption objects are removed rather than hidden indefinitely. A streaming model revises one text during the whole session, so the overlay shows only its last sentences.
 
 ## Settings
 
-- Show caption overlay
-- Font size
-- Opacity
-- Width and height
-- Keep above other windows
-- Show stable text only
-- Lock position
-- Listening-status indicator
-- Visible caption lines
+The Captions page has a live preview and these settings:
 
-The Preview action displays sample text without starting capture and without taking keyboard focus.
+- Text size, background strength, and line spacing
+- Sentences kept
+- Width and height
+- Show captions
+- Stay on top
+- Lock position and size
+- Show the listening state
+- Only show settled words
+
+**Show on screen** displays sample text without starting capture and without taking keyboard focus.

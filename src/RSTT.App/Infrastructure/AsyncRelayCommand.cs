@@ -4,12 +4,18 @@ namespace RSTT.App.Infrastructure;
 
 public sealed class AsyncRelayCommand : ICommand
 {
-    private readonly Func<Task> _execute;
+    private readonly Func<object?, Task> _execute;
     private readonly Func<bool>? _canExecute;
     private readonly Action<Exception>? _onException;
     private bool _isRunning;
 
     public AsyncRelayCommand(Func<Task> execute, Func<bool>? canExecute = null, Action<Exception>? onException = null)
+        : this(_ => execute(), canExecute, onException)
+    {
+    }
+
+    /// <summary>Passes on the parameter of the control that ran the command.</summary>
+    public AsyncRelayCommand(Func<object?, Task> execute, Func<bool>? canExecute = null, Action<Exception>? onException = null)
     {
         _execute = execute;
         _canExecute = canExecute;
@@ -31,7 +37,7 @@ public sealed class AsyncRelayCommand : ICommand
         RaiseCanExecuteChanged();
         try
         {
-            await _execute();
+            await _execute(parameter);
         }
         catch (OperationCanceledException)
         {
